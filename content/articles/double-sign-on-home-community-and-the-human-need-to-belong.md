@@ -20,7 +20,7 @@ Since the dawn of humanity, people have gathered to form communities, share beli
 
 
 
-A more cynical view might suggest that collective life comes at the expense of individuality. The group can overshadow the person, and belonging can demand conformity. This feels particularly relevant in a kibbutz, historically associated with shared living and collective ideals. Set against this backdrop, Double Sign, an exhibition by Yuval Etzioni and Noam Bar at the Art Gallery of Kibbutz Givat Haim Ihud, offers a different perspective. Curated by Gilat Ben Arie and Meital Sivan Shani, the exhibition suggests that being part of something larger need not mean giving up what makes us unique.
+A more cynical view might suggest that collective life comes at the expense of individuality. The group can overshadow the person, and belonging can demand conformity. This feels particularly relevant in a kibbutz, historically associated with shared living and collective ideals. Set against this backdrop, Double Sign, an exhibition by **Yuval Etzioni** and **Noam Bar** at the **Art Gallery of Kibbutz Givat Haim Ihud**, offers a different perspective. Curated by **Gilat Ben Arie** and **Meital Sivan Shani**, the exhibition suggests that being part of something larger need not mean giving up what makes us unique.
 
 
 ![Close-up of Noam Bar’s totem sculpture, with Yuval Etzioni’s large woven mezuzot displayed on the wall behind it, at the Double Sign exhibition, Art Gallery of Kibbutz Givat Haim Ihud. | Photo by Na'ama Ben Moshe](/images/articles/double-sign-on-home-community-and-the-human-need-to-belong/3.jpg "Close-up of a totem sculpture by Noam Bar, with Yuval Etzioni’s oversized woven mezuzot in the background, at Double Sign, Art Gallery of Kibbutz Givat Haim Ihud   | Photo by Na'ama Ben Moshe")
@@ -40,6 +40,8 @@ The relationship between the works becomes especially striking across the galler
 ![Artists Yuval Etzioni and Noam Bar standing beside their works at Double Sign, Art Gallery of Kibbutz Givat Haim Ihud. |  Photo by Netta Meisles](/images/articles/double-sign-on-home-community-and-the-human-need-to-belong/1-2.jpg "Yuval Etzioni and Noam Bar with their works at Double Sign, Art Gallery of Kibbutz Givat Haim Ihud  | Photo by Netta Meisles")
 
 
-Ultimately, *Double Sign* raises a simple question: how do we belong to a group without losing ourselves in it? The exhibition suggests a comforting answer. Perhaps community does not require sameness, but simply the willingness to stand alongside others, each with a distinct presence.
+The exhibition **Double Sign** touches on themes of belonging, tradition, identity and the relationship between the individual and the community. It invites us to reflect on the different ways we find our place within something larger than ourselves, and on the sense of security and protection that being part of a community can provide.
+
+The beauty of a community lies precisely in its many voices, different interpretations and the possibility of being together without thinking or feeling the same. Each visitor may find a different meaning in the works, shaped by their own perspective and personal experience.
 
 To be part of a whole, without ceasing to be yourself.
