@@ -53,11 +53,9 @@ A little Americana, a little Western, and a lot of character. SALERS specialises
 - **Online store:** [sleeping yet BASE](https://sleepingyet.base.shop/)  
 - **Address:** New Koenji Mansion 1-B, 4-23-2 Koenjiminami, Suginami-ku, Tokyo
 
-
-
 Small, independent and full of personality. sleeping yet brings together carefully selected vintage clothing, original creations and embroidered pieces. The shop has a playful identity and a distinct approach to its selection, making it a refreshing stop for anyone who enjoys discovering something a little different.
 
-![The owner of sleeping yet standing inside the vintage shop, wearing a casual outfit with carefully chosen accessories and distinctive details.](/images/articles/koenji-vintage-shopping-guide/funky-1.jpg "A playful eye for details, carefully chosen accessories and effortless style, with the owner of sleeping yet | Photo by Netta Meisles")
+![funky 1](/images/articles/koenji-vintage-shopping-guide/funky-1.jpg "")
 
 
 
