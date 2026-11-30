@@ -4,9 +4,9 @@ dek: Traditional Japanese wood carving takes on a new expression through vibrant
 date: 2026-11-29
 category: Guide
 cover: /images/articles/yoshitoshi-kanemaki-wood-sculpture/cover-yoshitoshi-kanemaki-1.jpg
-color: ff3d8b
+color: ff0000
 colorManual: true
-coverPosition: 57% 50%
+coverPosition: 79% 50%
 heroPosition: 50% 100%
 coverAlt: Yoshitoshi Kanemaki’s sculptures at PARCO MUSEUM TOKYO, 2026 | Photo: Netta Meisles
 coverCaption: Yoshitoshi Kanemaki’s sculptures at PARCO MUSEUM TOKYO, 2026 | Photo: Netta Meisles
