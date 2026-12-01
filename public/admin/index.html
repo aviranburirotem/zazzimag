@@ -294,6 +294,13 @@
   .an-bt span{font-variant-numeric:tabular-nums}
   .an-note{max-width:900px;line-height:1.6}
   .linkish{border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+  .an-wide{grid-column:1/-1}
+  .an-tb-h{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .an-tb-h h2{margin:0;flex:1}
+  .an-q{width:200px;padding:6px 10px;min-height:0}
+  .an-scroll{max-height:none;overflow-x:auto}
+  .an-more{margin-top:8px}
+  .an-t td:first-child{max-width:360px}
   .an-conn{padding:14px 16px;margin-top:10px}.an-conn summary{cursor:pointer}
   .an-conn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px;margin-top:12px}
   .an-c-box{display:grid;gap:10px;align-content:start}.an-c-box h3{margin:0;display:flex;gap:8px;align-items:center}
@@ -3381,6 +3388,30 @@ function anPageName(path) {
   const k = (path || "/").replace(/^\/[a-z]{2}(?=\/)/, "");
   return named[k] ? `${named[k]}${k !== path ? ` (${path.slice(1, 3)})` : ""}` : path;
 }
+// a table that shows the first rows and can show all of them, filter them and download them (CSV)
+const anTables = new Map();
+function anTable(id, title, cols, rows, o = {}) {
+  anTables.set(id, { title, cols, rows });
+  const max = Math.max(1, ...rows.map((r) => +r[o.barCol ?? 1] || 0));
+  const show = o.all ? rows : rows.slice(0, o.first || 12);
+  const cell = (c, v, r) => (c.fmt ? c.fmt(v, r) : esc(v));
+  return `<section class="panel an-tb" data-tb="${id}"><div class="an-tb-h"><h2>${title} <span class="hint">${rows.length}</span></h2>
+      ${o.search ? `<input type="search" class="an-q" placeholder="Search" aria-label="Search ${esc(title)}" value="${esc(o.q || "")}">` : ""}
+      <button type="button" class="b sm" data-csv="${id}" title="Download as a spreadsheet (CSV)">${icon("save")}<span>CSV</span></button></div>
+    ${o.note ? `<p class="hint" style="margin:0 0 6px">${o.note}</p>` : ""}
+    <div class="an-scroll"><table class="an-t"><thead><tr>${cols.map((c) => `<th>${c.name}</th>`).join("")}</tr></thead><tbody>
+    ${show.map((r) => `<tr>${cols.map((c, i) => `<td${i === (o.barCol ?? 1) && o.bar ? ' class="an-bt"' : ""}>${i === (o.barCol ?? 1) && o.bar ? `<span class="an-bar" style="--w:${Math.max(2, ((+r[i] || 0) / max) * 100)}%"></span><span>${cell(c, r[i], r)}</span>` : cell(c, r[i], r)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length}" class="hint">Nothing in this period.</td></tr>`}
+    </tbody></table></div>
+    ${rows.length > show.length ? `<button type="button" class="b sm an-more" data-more="${id}">Show all ${rows.length}</button>` : o.all && rows.length > (o.first || 12) ? `<button type="button" class="b sm an-more" data-less="${id}">Show fewer</button>` : ""}</section>`;
+}
+const anOpen = new Set(), anQ = {};
+function anCsv(id) {
+  const t = anTables.get(id); if (!t) return;
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [t.cols.map((c) => q(c.name)), ...t.rows.map((r) => t.cols.map((c, i) => q(c.csv ? c.csv(r[i], r) : r[i])))].map((l) => l.join(",")).join("\n");
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })), download: `zazzi-${id}-${anRange().from}-to-${anRange().to}.csv` });
+  document.body.append(a); a.click(); a.remove();
+}
 function anDraw() {
   const box = document.getElementById("an-body"), d = an.data, st = an.status, { from, to } = anRange();
   const V = d.vercel || {}, G = d.ga && !d.ga.error ? d.ga : null;
@@ -3396,52 +3427,72 @@ function anDraw() {
   const B = Object.fromEntries(keys.map((k) => [k, { v: 0, pv: 0, gu: 0 }]));
   for (const [date, x] of vDays) { const b = B[anBucket(date, an.grain)]; if (b) { b.v += x.v; b.pv += x.pv; } }
   for (const x of G?.days || []) { const b = B[anBucket(x.date, an.grain)]; if (b) b.gu += x.users; }
-  // totals
   const sum = (arr, f) => arr.reduce((t, x) => t + f(x), 0);
-  const tv = sum(vDays, ([, x]) => x.v), tpv = sum(vDays, ([, x]) => x.pv);
-  const T = G?.totals;
+  const tv = sum(vDays, ([, x]) => x.v), tpv = sum(vDays, ([, x]) => x.pv), T = G?.totals;
   const card = (label, value, note) => `<div class="an-card"><span class="label">${label}</span><b>${value}</b><span class="hint">${note}</span></div>`;
-  // pages: views from the counter, time spent from Google
-  const P = {};
+  // add up the stored days: list key → { name: [pv, v] }
+  const addUp = (key) => { const o = {}; for (const [, x] of vDays) for (const [k, pv, v] of x[key] || []) { (o[k] ||= [0, 0]); o[k][0] += pv; o[k][1] += v; } return o; };
   const norm = (p) => (p || "/").replace(/\/?$/, "/").replace(/\/index\.html\/$/, "/");
-  for (const [, x] of vDays) for (const [p, pv, v] of x.p || []) { const k = norm(p); (P[k] ||= { pv: 0, v: 0, gv: 0, eng: 0 }); P[k].pv += pv; P[k].v += v; }
-  for (const x of G?.pages || []) { const k = norm(x.path); (P[k] ||= { pv: 0, v: 0, gv: 0, eng: 0 }); P[k].gv += x.views; P[k].eng += x.eng; }
-  const pages = Object.entries(P).sort((a, b) => (b[1].pv || b[1].gv) - (a[1].pv || a[1].gv)).slice(0, 40);
+  const N = (v) => anFmt(+v || 0), Ncsv = (v) => +v || 0, TM = (v) => (v ? anTime(v) : "–");
+  // pages: the counter's views + Google's views and time
+  const P = {};
+  for (const [k, [pv, v]] of Object.entries(addUp("p"))) { const n = k === "(other)" ? k : norm(k); (P[n] ||= [0, 0, 0, 0, 0]); P[n][0] += pv; P[n][1] += v; }
+  for (const x of G?.pages || []) { const n = norm(x.path); (P[n] ||= [0, 0, 0, 0, 0]); P[n][2] += x.views; P[n][3] += x.users; P[n][4] += x.eng; }
+  let pages = Object.entries(P).map(([p, x]) => [p, x[0], x[1], x[2], x[3], x[2] ? x[4] / x[2] : 0]).sort((a, b) => (b[1] || b[3]) - (a[1] || a[3]));
+  if (anQ.pages) { const q = anQ.pages.toLowerCase(); pages = pages.filter((r) => r[0].toLowerCase().includes(q) || anPageName(r[0]).toLowerCase().includes(q)); }
+  const pageCol = { name: "Page", fmt: (v) => (v === "(other)" ? `<span class="hint">Other pages (smaller)</span>` : `<a href="${esc(v)}" target="_blank" rel="noopener" title="${esc(v)}">${esc(anPageName(v))}</a>`), csv: (v) => v };
+  // countries
   const C = {};
-  for (const [, x] of vDays) for (const [c, pv, v] of x.c || []) { (C[c] ||= { v: 0, g: 0 }); C[c].v += v; }
-  for (const x of G?.countries || []) { (C[x.code] ||= { v: 0, g: 0 }); C[x.code].g += x.users; }
-  const countries = Object.entries(C).sort((a, b) => (b[1].v || b[1].g) - (a[1].v || a[1].g)).slice(0, 30);
-  const R = {};
-  for (const [, x] of vDays) for (const [r, pv, v] of x.r || []) { const k = r || "Direct (typed or bookmarked)"; (R[k] ||= 0); R[k] += v; }
-  const refs = Object.entries(R).sort((a, b) => b[1] - a[1]).slice(0, 25);
-  const D = {};
-  for (const [, x] of vDays) for (const [k, pv, v] of x.d || []) { D[k] = (D[k] || 0) + v; }
-  if (!Object.keys(D).length) for (const x of G?.devices || []) D[x.device] = x.users;
-  const bar = (n, max) => `<span class="an-bar" style="--w:${max ? Math.max(2, (n / max) * 100) : 0}%"></span>`;
-  const maxC = Math.max(1, ...countries.map(([, x]) => x.v || x.g)), maxR = Math.max(1, ...refs.map(([, n]) => n)), maxD = Math.max(1, ...Object.values(D));
+  for (const [k, [pv, v]] of Object.entries(addUp("c"))) { (C[k] ||= [0, 0, 0]); C[k][0] += v; C[k][1] += pv; }
+  for (const x of G?.countries || []) { (C[x.code] ||= [0, 0, 0]); C[x.code][2] += x.users; }
+  const countries = Object.entries(C).map(([k, x]) => [k, x[0], x[1], x[2]]).sort((a, b) => (b[1] || b[3]) - (a[1] || a[3]));
+  const cName = { name: "Country", fmt: (v) => (v === "(other)" ? `<span class="hint">Other countries</span>` : esc(anCountryName(v))), csv: (v) => anCountryName(v) };
+  // where from (the counter's sites) and Google's sources
+  const refs = Object.entries(addUp("r")).map(([k, [pv, v]]) => [k || "Direct (typed, bookmarked or an app)", v, pv]).sort((a, b) => b[1] - a[1]);
+  const listOf = (key, gList) => { const o = Object.entries(addUp(key)).map(([k, [pv, v]]) => [k, v, pv]).sort((a, b) => b[1] - a[1]); return o.length ? o : (gList || []).map((x) => [x.k ?? x.device, x.n ?? x.users, x.views ?? ""]); };
+  const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+  const WD = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const T_ = (id, title, cols, rows, o = {}) => anTable(id, title, cols, rows, { ...o, all: anOpen.has(id), q: anQ[id] });
   box.innerHTML = `
     <div class="an-cards">
       ${card("Visitors", anFmt(tv), "site counter · each day's visitors added up")}
       ${card("Page views", anFmt(tpv), "site counter")}
       ${G ? card("Unique visitors", anFmt(T.users), `Google · ${anFmt(T.newUsers)} new`) : ""}
-      ${G ? card("Time per visit", anTime(T.sessions ? T.eng / T.sessions : 0), `Google · engaged time, ${Math.round(T.engagementRate * 100)}% engaged visits`) : ""}
+      ${G ? card("Time per visit", anTime(T.sessions ? T.eng / T.sessions : 0), `Google · ${Math.round(T.engagementRate * 100)}% engaged visits`) : ""}
       ${G ? card("Time per page", anTime(T.views ? T.eng / T.views : 0), "Google · average for a page view") : ""}
     </div>
     ${d.ga?.error ? `<p class="status err">Google Analytics: ${esc(d.ga.error)}</p>` : ""}
     <section class="panel an-chart"><div class="an-legend"><span class="k1">Visitors</span><span class="k2">Page views</span>${G ? `<span class="k3">Google visitors</span>` : ""}</div>${anChart(keys, B, !!G)}</section>
     <div class="an-grid">
-      <section class="panel"><h2>Pages</h2><table class="an-t"><thead><tr><th>Page</th><th>Views</th><th>Visitors</th>${G ? "<th>Time per view</th>" : ""}</tr></thead><tbody>
-        ${pages.map(([p, x]) => `<tr><td><a href="${esc(p)}" target="_blank" rel="noopener" title="${esc(p)}">${esc(anPageName(p))}</a></td><td>${anFmt(x.pv || x.gv)}</td><td>${anFmt(x.v)}</td>${G ? `<td>${x.gv ? anTime(x.eng / x.gv) : "–"}</td>` : ""}</tr>`).join("") || `<tr><td colspan="4" class="hint">No visits in this period.</td></tr>`}</tbody></table></section>
-      <section class="panel"><h2>Countries</h2><table class="an-t"><tbody>
-        ${countries.map(([c, x]) => `<tr><td>${esc(anCountryName(c))}</td><td class="an-bt">${bar(x.v || x.g, maxC)}<span>${anFmt(x.v || x.g)}</span></td></tr>`).join("") || `<tr><td class="hint">No visits in this period.</td></tr>`}</tbody></table></section>
-      <section class="panel"><h2>Where visitors came from</h2><table class="an-t"><tbody>
-        ${refs.map(([r, n]) => `<tr><td>${esc(r)}</td><td class="an-bt">${bar(n, maxR)}<span>${anFmt(n)}</span></td></tr>`).join("") || `<tr><td class="hint">${st.vercel ? "No visits in this period." : "Connect Vercel to see this."}</td></tr>`}</tbody></table>
-        ${G?.sources?.length ? `<h3>Google's view (source / medium)</h3><table class="an-t"><tbody>${G.sources.slice(0, 15).map((x) => `<tr><td>${esc(x.source)} <span class="hint">/ ${esc(x.medium)}</span></td><td>${anFmt(x.sessions)} visits</td></tr>`).join("")}</tbody></table>` : ""}</section>
-      <section class="panel"><h2>Devices</h2><table class="an-t"><tbody>
-        ${Object.entries(D).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k[0].toUpperCase() + k.slice(1))}</td><td class="an-bt">${bar(n, maxD)}<span>${anFmt(n)}</span></td></tr>`).join("") || `<tr><td class="hint">No visits in this period.</td></tr>`}</tbody></table></section>
+      <div class="an-wide">${T_("pages", "Pages", [pageCol, { name: "Views", fmt: N, csv: Ncsv }, { name: "Visitors", fmt: N, csv: Ncsv }, ...(G ? [{ name: "Google views", fmt: N, csv: Ncsv }, { name: "Google visitors", fmt: N, csv: Ncsv }, { name: "Time per view", fmt: TM, csv: (v) => Math.round(v || 0) }] : [])], G ? pages : pages.map((r) => r.slice(0, 3)), { search: true, first: 15, note: "Views and visitors from the site counter; time per view from Google." })}</div>
+      ${T_("countries", "Countries", [cName, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Page views", fmt: N, csv: Ncsv }, ...(G ? [{ name: "Google visitors", fmt: N, csv: Ncsv }] : [])], G ? countries : countries.map((r) => r.slice(0, 3)), { bar: true })}
+      ${G ? T_("cities", "Cities", [{ name: "City", fmt: (v) => esc(v === "(not set)" ? "Unknown" : v) }, { name: "Country", fmt: (v) => esc(anCountryName(v)), csv: (v) => anCountryName(v) }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Page views", fmt: N, csv: Ncsv }], G.cities.map((x) => [x.city, x.code, x.users, x.views]), { bar: true, barCol: 2, note: "From Google." }) : ""}
+      ${T_("refs", "Where visitors came from", [{ name: "Site or app" }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Page views", fmt: N, csv: Ncsv }], refs, { bar: true, note: "From the site counter." })}
+      ${G ? T_("sources", "Sources (Google)", [{ name: "Source" }, { name: "Medium" }, { name: "Visits", fmt: N, csv: Ncsv }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Time per visit", fmt: TM, csv: (v) => Math.round(v || 0) }], G.sources.map((x) => [x.source, x.medium, x.sessions, x.users, x.sessions ? x.eng / x.sessions : 0]), { bar: true, barCol: 2 }) : ""}
+      ${G ? T_("channels", "Kinds of traffic (Google)", [{ name: "Channel" }, { name: "Visits", fmt: N, csv: Ncsv }, { name: "Visitors", fmt: N, csv: Ncsv }], G.channels.map((x) => [x.k, x.sessions, x.users]), { bar: true }) : ""}
+      ${G ? T_("landing", "First page of a visit (Google)", [pageCol, { name: "Visits", fmt: N, csv: Ncsv }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Time per visit", fmt: TM, csv: (v) => Math.round(v || 0) }], G.landing.map((x) => [x.path ? norm(x.path) : "/", x.sessions, x.users, x.sessions ? x.eng / x.sessions : 0]), { bar: true }) : ""}
+      ${T_("devices", "Devices", [{ name: "Device", fmt: (v) => esc(cap(v)) }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Page views", fmt: N, csv: Ncsv }], listOf("d", G?.devices), { bar: true })}
+      ${T_("os", "Operating systems", [{ name: "System" }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Page views", fmt: N, csv: Ncsv }], listOf("o", G?.systems), { bar: true })}
+      ${T_("browsers", "Browsers", [{ name: "Browser" }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Page views", fmt: N, csv: Ncsv }], listOf("b", G?.browsers), { bar: true })}
+      ${G ? T_("languages", "Languages (Google)", [{ name: "Language" }, { name: "Visitors", fmt: N, csv: Ncsv }], G.languages.map((x) => [x.k, x.n]), { bar: true }) : ""}
+      ${G ? T_("returning", "New and returning (Google)", [{ name: "Visitors", fmt: (v) => esc(v === "new" ? "New" : v === "returning" ? "Returning" : v) }, { name: "Visitors", fmt: N, csv: Ncsv }], G.returning.map((x) => [x.k, x.n]).filter((r) => r[0] && r[0] !== "(not set)"), { bar: true }) : ""}
+      ${G ? T_("weekdays", "Days of the week (Google)", [{ name: "Day" }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Visits", fmt: N, csv: Ncsv }], G.weekdays.sort((a, b) => a.d - b.d).map((x) => [WD[x.d], x.users, x.sessions]), { bar: true, first: 7 }) : ""}
+      ${G ? T_("hours", "Hours of the day (Google, Israel time)", [{ name: "Hour" }, { name: "Visitors", fmt: N, csv: Ncsv }, { name: "Visits", fmt: N, csv: Ncsv }], G.hours.sort((a, b) => a.h - b.h).map((x) => [`${String(x.h).padStart(2, "0")}:00`, x.users, x.sessions]), { bar: true, first: 24 }) : ""}
     </div>
-    <p class="hint an-note"><b>Site counter</b> (Vercel): counts every visitor, no cookies, kept here for good from ${vDays[0] ? esc(vDays[0][0]) : "the day Vercel is connected"} · copied once a day${st.archived ? `, last ${esc(new Date(st.archived.at).toLocaleString("en-GB", { timeZone: "Asia/Jerusalem", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}` : ""} · <button type="button" class="linkish" id="an-now">update now</button>.
-      <b>Google Analytics</b>: time spent and real unique visitors; doesn't count visitors who decline cookies or block trackers. Days are UTC days.</p>`;
+    <p class="hint an-note"><b>Site counter</b> (Vercel): counts every visitor, no cookies, kept here for good from ${vDays[0] ? esc(vDays[0][0]) : "the day Vercel is connected"} · copied once a day${st.archived ? `, last ${esc(new Date(st.archived.at).toLocaleString("en-GB", { timeZone: "Asia/Jerusalem", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}` : ""} · <button type="button" class="linkish" id="an-now">update now</button>. Each day keeps its top 100 pages, countries and sites; the rest are added up as "other".
+      <b>Google Analytics</b>: time spent, real unique visitors, cities, languages and times; doesn't count visitors who decline cookies or block trackers. Counter days are UTC days.</p>`;
+  box.onclick = (e) => {
+    const m = e.target.closest("[data-more]"), l = e.target.closest("[data-less]"), c = e.target.closest("[data-csv]");
+    if (m) { anOpen.add(m.dataset.more); anDraw(); }
+    if (l) { anOpen.delete(l.dataset.less); anDraw(); }
+    if (c) anCsv(c.dataset.csv);
+  };
+  box.oninput = (e) => {
+    if (!e.target.classList.contains("an-q")) return;
+    const id = e.target.closest("[data-tb]").dataset.tb; anQ[id] = e.target.value; anOpen.add(id);
+    const pos = e.target.selectionStart; anDraw();
+    const inp = box.querySelector(`[data-tb="${id}"] .an-q`); inp?.focus(); inp?.setSelectionRange(pos, pos);
+  };
   const now = document.getElementById("an-now");
   if (now) now.onclick = async () => { status("Copying the latest numbers from Vercel…"); try { await api("anArchive", { method: "POST" }); an.data = null; renderAnalytics("Updated."); } catch (err) { if (err.message !== "auth") status(err.message, "err"); } };
 }
