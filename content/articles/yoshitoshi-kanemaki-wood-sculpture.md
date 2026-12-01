@@ -2,7 +2,7 @@
 title: Meet the Artist: Yoshitoshi Kanemaki, Wood with a New Attitude
 dek: Traditional Japanese wood carving takes on a new expression through vibrant colours, contemporary aesthetics and surreal forms. Yoshitoshi Kanemaki brings a fresh perspective to an ancient craft.
 date: 2026-11-29
-category: Guide
+category: Art
 cover: /images/articles/yoshitoshi-kanemaki-wood-sculpture/cover-yoshitoshi-kanemaki-1.jpg
 color: ff0000
 colorManual: true
