@@ -239,7 +239,7 @@ const trOf = (a) => (LANG !== "en" && a.tr?.[LANG]) || null;
 const enAttr = (a) => (LANG !== "en" && !trOf(a) ? ' lang="en" dir="ltr"' : "");
 const artTile = (a, feat = false) => a.kind === "issue" ? issueTile(a, feat) : `<a class="tile art${feat ? " feat" : ""}" href="${H(a.url)}" data-cat="${catAttr(a)}" data-slug="${esc(a.slug)}">
   <div class="ph"><img src="${esc(a.cover)}" alt="${esc(a.coverAlt || a.title)}" loading="lazy"${coverPos(a)}>${a.categories.length ? `<span class="badges">${a.categories.map((c) => `<span class="badge a">${esc(catName(c))}</span>`).join("")}</span>` : ""}</div>
-  <span class="label">${fmtDate(a.date)} · ${esc(minRead(a))}</span><h3${enAttr(a)}>${esc(trOf(a)?.title || a.title)}</h3>${feat && (trOf(a)?.dek || a.dek) ? `<p class="cap"${enAttr(a)}>${esc(trOf(a)?.dek || a.dek)}</p>` : ""}</a>`;
+  <span class="label">${esc(minRead(a))}</span><h3${enAttr(a)}>${esc(trOf(a)?.title || a.title)}</h3>${feat && (trOf(a)?.dek || a.dek) ? `<p class="cap"${enAttr(a)}>${esc(trOf(a)?.dek || a.dek)}</p>` : ""}</a>`;
 // Issues look like a printed magazine: the cover sits on a little stack of pages.
 // Clicking opens the flip-through popup (flipbook.js); the link still works on its own.
 const pagesLabel = (i) => T("issues.pages").replace(/\{n\}/g, i.pages.length);
@@ -377,7 +377,7 @@ function articlePage(a) {
     <header class="wrap art-top">${shareBox(title, SITE.url + H(a.url))}<div class="article-head">
       <div class="crumbs label"><a href="${H("/articles/")}">${tx("articles.heading")}</a><span>/</span><span>${a.categories.map((c) => esc(catName(c))).join(" · ")}</span></div>
       <h1${content}>${esc(title)}</h1>${dek ? `<p class="dek"${content}>${esc(dek)}</p>` : ""}
-      <div class="meta label"><time datetime="${a.date}">${fmtDate(a.date)}</time><span>${esc(minRead(a))}</span>${byline ? `<span${LANG === "en" ? "" : ' lang="en" dir="ltr"'}>${tx("articles.byline")} ${esc(byline)}</span>` : ""}</div>
+      <div class="meta label"><span>${esc(minRead(a))}</span>${byline ? `<span${LANG === "en" ? "" : ' lang="en" dir="ltr"'}>${tx("articles.byline")} ${esc(byline)}</span>` : ""}</div>
       ${t ? `<p class="tr-note">${icon("globe")}<span>${esc(NOTE[LANG][t.edited ? 1 : 0])} · <a href="${a.url}" data-lang-pick="en" lang="en" dir="ltr">${esc(NOTE[LANG][2])}</a></span></p>` : en ? `<p class="tr-note">${icon("globe")}<span>${tx("ui.notTranslated")}</span></p>` : ""}</div></header>
     <figure class="wrap hero${a.heroShape === "vertical" ? " vertical" : ""}"><div class="ph"><img src="${esc(a.cover)}" alt="${esc(t?.coverAlt || a.coverAlt || title)}"${coverPos(a, "heroPosition")}></div>${a.coverCaption ? `<figcaption${t?.coverCaption ? "" : content}>${esc(t?.coverCaption || a.coverCaption)}</figcaption>` : ""}</figure>
     <div class="wrap"><div class="body"${content}>${html}</div></div>
@@ -424,7 +424,7 @@ function issuePage(i) {
     <header class="wrap"><div class="article-head issue-head">
       <div class="crumbs label"><a href="${H("/articles/")}">${tx("articles.heading")}</a><span>/</span><span>${tx("issues.category")}</span></div>
       <h1 lang="en" dir="ltr">${esc(i.title)}</h1>${i.dek ? `<p class="dek" lang="en" dir="ltr">${esc(i.dek)}</p>` : ""}
-      <div class="meta label"><time datetime="${i.date}">${fmtDate(i.date)}</time><span>${esc(pagesLabel(i))}</span></div></div></header>
+      <div class="meta label"><span>${esc(pagesLabel(i))}</span></div></div></header>
     <section class="wrap flipbook" dir="ltr" data-flipbook aria-label="${esc(i.title)}">
       <div class="fb-stage"><div class="fb-book"></div></div>
       <div class="fb-controls">
