@@ -58,7 +58,7 @@ const PUBLIC_DIRS = (process.env.ZZ_PUBLIC || "public").split(path.delimiter);
 const pubPath = (rel) => { for (const d of PUBLIC_DIRS) { const f = path.join(d, rel); if (fs.existsSync(f)) return f; } return path.join(PUBLIC_DIRS[PUBLIC_DIRS.length - 1], rel); };
 import crypto from "node:crypto";
 // Version stamp for CSS/JS so browsers always load the latest files after a deploy
-const V = crypto.createHash("md5").update(fs.readFileSync(pubPath("assets/site.css"))).update(fs.readFileSync(pubPath("assets/site.js"))).update(fs.readFileSync(pubPath("assets/flipbook.js"))).update(fs.readFileSync(pubPath("assets/lava.js"))).update(fs.readFileSync(pubPath("assets/logo-animated.mp4"))).update(fs.readFileSync(pubPath("assets/logo-animated-dark.mp4"))).digest("hex").slice(0, 8);
+const V = crypto.createHash("md5").update(fs.readFileSync(pubPath("assets/site.css"))).update(fs.readFileSync(pubPath("assets/site.js"))).update(fs.readFileSync(pubPath("assets/flipbook.js"))).update(fs.readFileSync(pubPath("assets/lava.js"))).update(fs.readFileSync(pubPath("assets/consent.js"))).update(fs.readFileSync(pubPath("assets/logo-animated.mp4"))).update(fs.readFileSync(pubPath("assets/logo-animated-dark.mp4"))).digest("hex").slice(0, 8);
 
 // Footer video. The console can replace it (content/video/footer.json lists the uploaded parts,
 // which are joined back into files at build time). Without an upload, the original video is used.
@@ -70,9 +70,11 @@ const VIDEO = VIDEO_MANIFEST
 // Meta Pixel (console → Site texts → Ads and tracking). Runs only after the visitor accepts.
 const PIXEL = (T("meta.pixelId") || "").replace(/\D/g, "");
 const PIXEL_ON = PIXEL.length >= 8;
+const GA = ((T("google.analyticsId") || "").trim().toUpperCase().match(/^G-[A-Z0-9]{4,20}$/) || [""])[0]; // Google Analytics
+const TRACK_ON = PIXEL_ON || Boolean(GA); // anything that needs the cookie rules (consent.js)
 // visit statistics (Vercel Web Analytics: no cookies, nothing personal stored; see the privacy policy)
 const VA_TAG = `\n<script defer src="/_vercel/insights/script.js"></script>`;
-const consentTag = VA_TAG + (PIXEL_ON ? `\n<script src="/assets/consent.js?v=${V}" data-pixel="${PIXEL}" defer></script>` : "");
+const consentTag = VA_TAG + (TRACK_ON ? `\n<script src="/assets/consent.js?v=${V}" data-pixel="${PIXEL_ON ? PIXEL : ""}" data-ga="${GA}" defer></script>` : "");
 
 // Coming-soon mode: the live site (zazzimag.com) shows only the coming-soon page.
 // Preview deployments and local builds still show the full site so you can work on it.
@@ -208,7 +210,7 @@ ${body}
   <button class="vstrip-btn" type="button" aria-label="${tx("ui.pauseVideo")}" aria-pressed="false"><span class="i-pause">${icon("pause")}</span><span class="i-play">${icon("play")}</span></button>
 </div>` : ""}<div class="wrap">
   <a class="logo" href="${H(COMING_SOON ? "/preview/" : "/")}" aria-label="${tx("ui.homeLink")}"><img src="/assets/logo.png" alt="" width="56" height="56"></a>
-  <nav aria-label="Footer" class="label"><a href="${H("/articles/")}">${tx("ui.footerArticles")}</a><a href="${H("/about/")}">${tx("ui.footerInfo")}</a>${on("show.storeNav") ? `<a href="${H("/store/")}">${tx("ui.footerStore")}</a>` : ""}<a href="${H("/accessibility/")}">${tx("ui.footerA11y")}</a><a href="${H("/privacy/")}">${tx("ui.footerPrivacy")}</a>${PIXEL_ON ? `<a href="${H("/privacy/")}#cookies" data-consent-open>${tx("ui.cookieSettings")}</a>` : ""}</nav>
+  <nav aria-label="Footer" class="label"><a href="${H("/articles/")}">${tx("ui.footerArticles")}</a><a href="${H("/about/")}">${tx("ui.footerInfo")}</a>${on("show.storeNav") ? `<a href="${H("/store/")}">${tx("ui.footerStore")}</a>` : ""}<a href="${H("/accessibility/")}">${tx("ui.footerA11y")}</a><a href="${H("/privacy/")}">${tx("ui.footerPrivacy")}</a>${TRACK_ON ? `<a href="${H("/privacy/")}#cookies" data-consent-open>${tx("ui.cookieSettings")}</a>` : ""}</nav>
   <div class="social"><a class="icon-btn" href="${IG_URL}" target="_blank" rel="noopener" aria-label="Instagram @${SITE.handle}">${icon("instagram")}</a><a class="icon-btn" href="mailto:${SITE.email}" aria-label="Email ${SITE.email}">${icon("mail")}</a></div>
   <p class="legal" lang="en" dir="ltr">${LEGAL}</p>
 </div></footer>
@@ -572,7 +574,7 @@ function accessibility() {
 }
 
 function privacy() {
-  const updated = "November 2, 2026";
+  const updated = "December 1, 2026";
   const mail = `<a href="mailto:${SITE.email}">${SITE.email}</a>`;
   return layout({
     title: "Privacy policy", pathname: "/privacy/",
@@ -580,7 +582,7 @@ function privacy() {
     body: `<section class="wrap page statement" lang="en" dir="ltr">
     <h1>Privacy</h1>
     <div id="en" lang="en">
-      <p>This policy explains what information is collected when you use zazzimag.com, run by ${esc(SITE.name)} ("we"). We keep it short because we collect very little: there are no visitor accounts, we count visits without cookies${PIXEL_ON ? ", the only tracking is Meta's pixel (which waits for your consent where the law asks for it)," : ", there's no advertising tracking,"} and we never sell your information.</p>
+      <p>This policy explains what information is collected when you use zazzimag.com, run by ${esc(SITE.name)} ("we"). We keep it short because we collect very little: there are no visitor accounts, we count visits without cookies${TRACK_ON ? `, the only tracking is ${[PIXEL_ON && "Meta's pixel", GA && "Google Analytics"].filter(Boolean).join(" and ")} (which wait for your consent where the law asks for it),` : ", there's no advertising tracking,"} and we never sell your information.</p>
       <h2>Information you send us</h2>
       <ul>
         <li><strong>Contact form and store sign-up.</strong> These open your own email app with a message to ${mail}. We receive only what you choose to send, such as your name, email address and message, and use it to reply to you or to tell you about new store items you asked to hear about.</li>
@@ -593,17 +595,18 @@ function privacy() {
         <li><strong>Visit statistics.</strong> We use Vercel Web Analytics to see how many people visit, which pages they read, which site or app sent them, and their country and type of device. It doesn't use cookies, doesn't follow you across other sites, and doesn't store your IP address or anything that identifies you: visits are counted with a short-lived anonymous code that is discarded within a day.</li>
         <li><strong>Language and prices.</strong> To show the site in your language and store prices in your local currency, the site may check which country you're browsing from, based on your IP address. We don't store this.</li>
         <li><strong>Settings on your device.</strong> If you use the accessibility menu or choose a language, your choices (for example larger text) are saved in your browser's local storage so they stay on next time. This never leaves your device.</li>
-        ${PIXEL_ON ? "" : "<li>We don't use advertising or tracking cookies.</li>"}
-      </ul>${PIXEL_ON ? `
-      <h2 id="cookies">Meta Pixel</h2>
-      <p>We advertise on Instagram. The site loads Meta's pixel, which sets cookies and tells Meta (Meta Platforms Ireland Ltd. / Meta Platforms, Inc.) which pages you visit, along with your IP address and browser details. We use it to measure our ads and to show Zazzi to people who might like it, including people similar to our visitors. Meta handles this data under <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener">its own privacy policy</a>, and it may be processed outside Israel and the EU.</p>
+        ${TRACK_ON ? "" : "<li>We don't use advertising or tracking cookies.</li>"}
+      </ul>${TRACK_ON ? `
+      <h2 id="cookies">Cookies: ${[PIXEL_ON && "Meta Pixel", GA && "Google Analytics"].filter(Boolean).join(" and ")}</h2>
+      ${GA ? `<p>We use Google Analytics (Google Ireland Ltd. / Google LLC) to understand how the site is used: how many people visit, from which countries and sites, which pages they read and for how long. It sets cookies and sends Google the pages you visit, your browser and device details and your approximate location; Google doesn't give us your IP address. Google handles this data under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">its own privacy policy</a>, and it may be processed outside Israel and the EU.</p>` : ""}
+      ${PIXEL_ON ? `<p>We advertise on Instagram. The site loads Meta's pixel, which sets cookies and tells Meta (Meta Platforms Ireland Ltd. / Meta Platforms, Inc.) which pages you visit, along with your IP address and browser details. We use it to measure our ads and to show Zazzi to people who might like it, including people similar to our visitors. Meta handles this data under <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener">its own privacy policy</a>, and it may be processed outside Israel and the EU.</p>` : ""}
       <ul>
-        <li><strong>Where the law asks for consent first</strong> (the European Union, Iceland, Liechtenstein, Norway, the United Kingdom, Switzerland, South Korea, Brazil, Turkey, China and Quebec), the pixel is off until you choose Accept, and it never loads if you choose Decline. If we can't tell where you're browsing from, we ask first too.</li>
-        <li><strong>In Israel</strong>, the pixel loads when you visit and a short notice tells you so; by continuing to browse you agree to it. You can turn it off at any time with the Cookie settings link below.</li>
-        <li><strong>Everywhere else</strong>, the pixel loads when you visit. You can turn it off at any time.</li>
+        <li><strong>Where the law asks for consent first</strong> (the European Union, Iceland, Liechtenstein, Norway, the United Kingdom, Switzerland, South Korea, Brazil, Turkey, China and Quebec), these are off until you choose Accept, and they never load if you choose Decline. If we can't tell where you're browsing from, we ask first too.</li>
+        <li><strong>In Israel</strong>, they load when you visit and a short notice tells you so; by continuing to browse you agree to it. You can turn it off at any time with the Cookie settings link below.</li>
+        <li><strong>Everywhere else</strong>, they load when you visit. You can turn them off at any time.</li>
         <li>We find your country from your IP address only to make this choice; we don't store it.</li>
         <li>Your choice is saved in your browser. You can change it at any time: <a href="#cookies" data-consent-open>Cookie settings</a>.</li>
-        <li>You can also control the ads you see in your Meta account under Accounts Center → Ad preferences.</li>
+        ${PIXEL_ON ? `<li>You can also control the ads you see in your Meta account under Accounts Center → Ad preferences.</li>` : ""}
       </ul>` : ""}
       <h2>Content from other services</h2>
       <p>Some parts of the site load content directly from other companies, which means your browser connects to them and they receive your IP address:</p>
@@ -693,7 +696,7 @@ function comingSoon() {
   <a class="btn" href="mailto:${SITE.email}" aria-label="Email ${SITE.email}">${icon("mail")}<span class="t">${SITE.email}</span></a>
   <a class="btn dark" href="${IG_URL}" target="_blank" rel="noopener" aria-label="Instagram @${SITE.handle}">${icon("instagram")}<span class="t">@${SITE.handle}</span></a>
   <a class="a11y-link" href="/accessibility/">${icon("accessibility")}Accessibility statement</a>
-  <a class="a11y-link" href="/privacy/">Privacy policy</a>${PIXEL_ON ? `\n  <a class="a11y-link" href="/privacy/#cookies" data-consent-open>Cookie settings</a>` : ""}
+  <a class="a11y-link" href="/privacy/">Privacy policy</a>${TRACK_ON ? `\n  <a class="a11y-link" href="/privacy/#cookies" data-consent-open>Cookie settings</a>` : ""}
   <p class="legal">${esc(T("footer.copyright").replace(/\{year\}/g, new Date().getFullYear()).split(/(?<=reserved\.)/)[0])}</p>
 </footer>
 <script>
