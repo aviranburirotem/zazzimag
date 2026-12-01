@@ -6,6 +6,8 @@ category: Guide
 cover: /images/articles/japanese-street-fashion-a-guide-to-lolita-decora-jirai-kei-gyaru/cover-enhanced-24.jpg
 color: d34d89
 coverPosition: 50% 0%
+heroPosition: 50% 0%
+heroShape: vertical
 coverAlt: Erunyan wearing a colorful Decora fashion outfit
 coverCaption: Erunyan wearing a colorful Decora outfit | Photo by Netta Meisles
 author: Netta Meisles
