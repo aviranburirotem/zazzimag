@@ -253,6 +253,10 @@
   .car-up{display:grid;place-items:center}
   .car-zoom{display:flex;gap:10px;align-items:center;font-weight:600}
   .car-zoom input{flex:1}
+  .car-show{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+  .car-show .label{margin-right:4px}
+  .car-num{width:30px;height:30px;border:1px solid var(--line);border-radius:50%;background:none;cursor:pointer;font:600 12px/1 Archivo,system-ui,sans-serif;color:var(--fg)}
+  .car-num[aria-pressed=true]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
   .car-signs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
   .car-sign{display:grid;gap:3px;justify-items:center;padding:3px;border:2px solid transparent;border-radius:6px;background:none;cursor:pointer;font:500 10.5px/1.2 Archivo,system-ui,sans-serif;color:var(--fg)}
   .car-sign canvas{width:100%;height:auto;aspect-ratio:2;border-radius:4px;display:block}
@@ -1127,7 +1131,7 @@ function carShade(ctx, from, to, a0, a1) {
 const CAR_EL_NAMES = { kicker: "Small headline", title: "Big headline", label: "Label", heading: "Heading", text: "Text", line1: "First line", line2: "Second line", link: "Address", note: "Small text", logo: "Logo" };
 const carLogoSrc = () => (carSt.logo === "heart" ? "/assets/logo.png" : carSt.logo && carSt.logo !== "none" ? `/ig-logos/${carSt.logo}` : "");
 function carParts(ctx, s, logoImg) {
-  const K = (id) => s.el?.[id]?.k || 1, label = (car.label || "").trim(), parts = [];
+  const K = (id) => s.el?.[id]?.k || 1, label = s.hide?.label ? "" : (car.label || "").trim(), parts = [];
   const lines = (text, maxW) => String(text || "").split("\n").flatMap((p) => (p.trim() ? carLines(ctx, p, maxW) : [""]));
   const block = (id, text, font, size, maxW, o = {}) => {
     ctx.font = font(size); const L = lines(text, maxW), lh = size * (o.lh || 1.08);
@@ -1182,7 +1186,7 @@ function carParts(ctx, s, logoImg) {
     let y = (CAR_H - stack.reduce((t, [p, g]) => t + p.h + g, 0)) / 2;
     for (const [p, g] of stack) { at(p, C(p), y); y += p.h + g; }
   }
-  if (logoImg) {
+  if (logoImg && !s.hide?.logo) {
     const w = 132 * (carSt.logoSize / 100) * K("logo"), h = w * (logoImg.naturalHeight / logoImg.naturalWidth);
     at({ id: "logo", w: Math.round(w), h: Math.round(h), paint(x, y) { ctx.drawImage(logoImg, x, y, w, h); } }, CAR_W - w - 40, 40);
   }
@@ -1329,15 +1333,31 @@ function carStrip() {
     carStrip(); carPane(); carRedraw(true);
   };
 }
+// "Show on": which slides get the label / the logo (each slide remembers it, so it moves with the slide)
+const carShowOn = (kind) => `<div class="car-show" data-kind="${kind}"><span class="label">Show on</span>
+  <button type="button" class="b sm" data-show="all">All</button><button type="button" class="b sm" data-show="none">None</button>
+  ${car.slides.map((x, i) => `<button type="button" class="car-num" data-show="${i}" aria-pressed="${!x.hide?.[kind]}" aria-label="Slide ${i + 1}">${i + 1}</button>`).join("")}</div>`;
+function carShowClick(e) {
+  const b = e.target.closest("[data-show]"); if (!b) return false;
+  const kind = b.closest(".car-show").dataset.kind, v = b.dataset.show;
+  const set = (x, on) => { x.hide ||= {}; x.hide[kind] = !on; };
+  if (v === "all" || v === "none") car.slides.forEach((x) => set(x, v === "all"));
+  else { const x = car.slides[+v]; set(x, !!x.hide?.[kind]); }
+  b.closest(".car-show").outerHTML = carShowOn(kind);
+  carRedraw(true);
+  return true;
+}
 // the right-hand panel: Slide (this slide's texts, photo and the selected part) / Style (all slides) / Post
 function carPane() {
   const pane = document.getElementById("car-pane"); if (!pane) return;
   if (car.tab === "style") return carStylePane(pane);
   if (car.tab === "post") {
     pane.innerHTML = `<label>Label on the slides <span class="hint">the box, like "Tokyo city guide"; empty for none</span><input id="car-label" value="${esc(car.label)}"></label>
+      ${carShowOn("label")}
       <label>Caption <span class="hint">you can change it again in Scheduled posts</span><textarea id="car-cap" style="min-height:280px">${esc(car.caption)}</textarea></label>`;
     pane.querySelector("#car-label").oninput = (e) => { car.label = e.target.value; carRedraw(true); };
     pane.querySelector("#car-cap").oninput = (e) => { car.caption = e.target.value; };
+    pane.onclick = carShowClick;
     return;
   }
   const s = car.slides[car.sel], E = s.el?.[car.selEl] || {};
@@ -1386,6 +1406,7 @@ function carStylePane(pane) {
     <div class="car-st-block"><span class="label">Logo</span>
       <select data-st="logo"><option value="none" ${carSt.logo === "none" ? "selected" : ""}>None</option><option value="heart" ${carSt.logo === "heart" ? "selected" : ""}>Zazzi heart</option>${(car.logos || []).map((l) => `<option value="${esc(l.file)}" ${carSt.logo === l.file ? "selected" : ""}>${esc(l.name || l.file)}</option>`).join("")}</select>
       <div class="car-st-row"><input type="range" min="40" max="300" step="5" data-st="logoSize" value="${carSt.logoSize}" aria-label="Logo size"><output>${carSt.logoSize}%</output></div>
+      ${carShowOn("logo")}
       <span class="hint">Drag it on the picture to place it. Logos you add in Scheduled posts appear here too.</span></div>
     <div class="car-st-block"><span class="label">Next sign</span>
       <div class="car-signs" role="radiogroup" aria-label="Sign that tells people to swipe">${Object.entries(CAR_SIGNS).map(([k, g]) => `<button type="button" class="car-sign${k === carSt.next ? " on" : ""}" data-sign="${k}" role="radio" aria-checked="${k === carSt.next}" title="${esc(g.name)}"><canvas width="300" height="150"></canvas><span>${esc(g.name)}</span></button>`).join("")}</div>
@@ -1400,6 +1421,7 @@ function carStylePane(pane) {
     carRedraw(e.type === "change");
   };
   pane.onclick = async (e) => {
+    if (carShowClick(e)) return;
     const b = e.target.closest("[data-sign]");
     if (b) { carSt.next = b.dataset.sign; carKeep(); pane.querySelectorAll(".car-sign").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); }); return carRedraw(true); }
     if (e.target.closest("#car-st-reset")) { carSt = { ...CAR_STYLE0 }; carKeep(); await carFonts(); carStylePane(pane); carRedraw(true); }
