@@ -16,6 +16,7 @@ import { run as runIgQueue, KEYS as IGK, DEFAULT_SCHEDULE } from "../lib/ig-publ
 import { fetchPosts } from "./instagram.js";
 import { alert, sendEmail, AK } from "../lib/alerts.js";
 import { healthCheck } from "../lib/health.js";
+import { AN, connectVercel, archiveVercel, readVercel, checkGA, readGA } from "../lib/analytics.js";
 import { MODE as LIVE_MODE } from "../lib/site-config.js";
 
 const REPO = process.env.GITHUB_REPO || "aviranburirotem/zazzimag";
@@ -475,6 +476,49 @@ export default async function handler(req, res) {
       let published = null;
       if (body.publish) { const r = await publishNow("button"); published = r.ok; if (!r.ok) return res.json({ ok: true, mode, published: false, publishError: r.error }); }
       return res.json({ ok: true, mode, published });
+    }
+
+    // ---- analytics (lib/analytics.js): Vercel's counter kept for good + Google Analytics ----
+    if (action === "anStatus") {
+      const [v, g, last] = await Promise.all([getJSON(AN.vercel, null), getJSON(AN.ga, null), getJSON(AN.last, null)]);
+      return res.json({ store: hasStore(), vercel: Boolean(v?.token), archived: last, ga: g?.sa ? { email: g.sa.client_email, propertyId: g.propertyId } : null });
+    }
+    if (action === "anSaveVercel" && req.method === "POST") {
+      if (!hasStore()) return fail(500, "Storage (Upstash Redis) isn't connected in Vercel.");
+      const token = String(body.token || "").trim();
+      if (!token) { await setJSON(AN.vercel, null); return res.json({ ok: true, vercel: false }); }
+      let cfg; try { cfg = await connectVercel(token); } catch (err) { return fail(400, err.message); }
+      await setJSON(AN.vercel, cfg);
+      const r = await archiveVercel(31).catch((err) => ({ ok: false, error: err.message })); // the 30 days Vercel still has
+      return res.json({ ok: true, vercel: true, archived: r });
+    }
+    if (action === "anSaveGA" && req.method === "POST") {
+      if (!hasStore()) return fail(500, "Storage (Upstash Redis) isn't connected in Vercel.");
+      if (body.remove) { await setJSON(AN.ga, null); return res.json({ ok: true }); }
+      const prev = await getJSON(AN.ga, null);
+      let sa = prev?.sa;
+      if (body.key) {
+        try { sa = JSON.parse(String(body.key)); } catch { return fail(400, "That file isn't a Google key file (JSON)."); }
+        if (!sa?.client_email || !sa?.private_key) return fail(400, "That file is missing client_email or private_key. Download a JSON key for a service account.");
+        sa = { client_email: sa.client_email, private_key: sa.private_key };
+      }
+      const propertyId = String(body.propertyId || prev?.propertyId || "").replace(/\D/g, "");
+      if (!sa) return fail(400, "Add the key file.");
+      if (!propertyId) return fail(400, "Add the property ID (a number, in Google Analytics → Admin → Property details).");
+      try { await checkGA({ sa, propertyId }); } catch (err) { return fail(400, err.message); }
+      await setJSON(AN.ga, { sa, propertyId });
+      return res.json({ ok: true, email: sa.client_email, propertyId });
+    }
+    if (action === "anArchive" && req.method === "POST") {
+      const r = await archiveVercel(31).catch((err) => ({ ok: false, error: err.message }));
+      if (!r.ok) return fail(400, r.error);
+      return res.json(r);
+    }
+    if (action === "anReport") {
+      const ok = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || "");
+      const from = ok(req.query.from) ? req.query.from : "2025-01-01", to = ok(req.query.to) ? req.query.to : new Date().toISOString().slice(0, 10);
+      const [vercel, ga] = await Promise.all([readVercel(from, to), readGA(from, to).then((g) => g, (err) => ({ error: err.message }))]);
+      return res.json({ from, to, vercel, ga });
     }
 
     if (action === "list") return res.json({ articles: await listArticles() });

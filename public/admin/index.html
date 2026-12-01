@@ -263,6 +263,42 @@
   .car-sign.on{border-color:var(--fg)}
   @media (max-width:1100px){.car-grid{grid-template-columns:1fr}.car-strip{position:static;grid-auto-flow:column;grid-auto-columns:110px;max-height:none;overflow-x:auto}.car-main,.car-panel{position:static;max-height:none}}
   @media (max-width:1100px){.car-grid{grid-template-columns:1fr}.car-strip{grid-auto-flow:column;grid-auto-columns:160px;max-height:none;overflow-x:auto}.car-main{position:static}}
+  .an-ctl{display:flex;gap:10px;flex-wrap:wrap}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .seg button{border:0;background:none;padding:8px 12px;font:600 13px/1 Archivo,system-ui,sans-serif;cursor:pointer;color:var(--fg)}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+  .an-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}
+  .an-card{display:grid;gap:4px;padding:14px 16px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+  .an-card b{font:800 30px/1.1 Archivo,system-ui,sans-serif}
+  .an-chart{padding:14px}
+  .an-legend{display:flex;gap:18px;font:600 12px/1 Archivo,system-ui,sans-serif;margin-bottom:6px}
+  .an-legend span::before{content:"";display:inline-block;width:18px;height:3px;margin-right:6px;vertical-align:middle;background:currentColor}
+  .an-legend .k1{color:var(--accent)}.an-legend .k2{color:#8a8a85}.an-legend .k3{color:#2b6cff}
+  .an-legend .k3::before{background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 7px)}
+  .an-svg{width:100%;height:auto;display:block;font:11px Archivo,system-ui,sans-serif;fill:#8a8a85}
+  .an-grid-l{stroke:var(--line);stroke-width:1}
+  .an-l1{fill:none;stroke:var(--accent);stroke-width:3}.an-l2{fill:none;stroke:#8a8a85;stroke-width:2}.an-l3{fill:none;stroke:#2b6cff;stroke-width:2;stroke-dasharray:6 4}
+  .an-c1{fill:var(--accent)}
+  .an-pt:hover rect{fill:rgba(0,0,0,.04)}
+  .an-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px;margin:14px 0}
+  .an-grid .panel{padding:14px 16px}
+  .an-grid h2{font-size:16px;margin:0 0 8px}.an-grid h3{font-size:13px;margin:14px 0 6px}
+  .an-t{width:100%;border-collapse:collapse;font-size:13px}
+  .an-t th{text-align:start;font:600 11px/1 var(--mono,monospace);text-transform:uppercase;letter-spacing:.05em;color:var(--muted,#777);padding:6px 4px;border-bottom:1px solid var(--line)}
+  .an-t td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .an-t td:first-child{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .an-t td a{color:inherit}
+  .an-bt{display:flex;align-items:center;gap:8px;min-width:150px}
+  .an-bar{display:block;height:8px;width:var(--w);max-width:120px;background:var(--accent);border-radius:4px;flex:none}
+  .an-bt span{font-variant-numeric:tabular-nums}
+  .an-note{max-width:900px;line-height:1.6}
+  .linkish{border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+  .an-conn{padding:14px 16px;margin-top:10px}.an-conn summary{cursor:pointer}
+  .an-conn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px;margin-top:12px}
+  .an-c-box{display:grid;gap:10px;align-content:start}.an-c-box h3{margin:0;display:flex;gap:8px;align-items:center}
+  .an-c-box ol{margin:0;padding-left:18px;line-height:1.7}
+  .an-row{display:flex;gap:8px;align-items:center}
   .pill.draft{background:#fff4e0;border-color:#f3d9a6;color:#8a5a00}
   .row-actions{display:flex;gap:6px}
   @media (max-width:640px){.row{grid-template-columns:52px minmax(0,1fr)}.row img,.row .noimg{width:52px;height:66px}.row-actions{grid-column:1/-1}}
@@ -553,6 +589,7 @@ function topBar(extra = "") {
       <button type="button" data-act="tab-fonts" ${tab === "fonts" ? 'aria-current="page"' : ""}>${icon("type")}<span>Fonts</span></button>
       <button type="button" data-act="tab-langs" ${tab === "langs" ? 'aria-current="page"' : ""}>${icon("globe")}<span>Languages</span></button>
       <button type="button" data-act="tab-hebrew" ${tab === "hebrew" ? 'aria-current="page"' : ""}>${icon("pencil")}<span>עברית</span></button>
+      <button type="button" data-act="tab-analytics" ${tab === "analytics" ? 'aria-current="page"' : ""}>${icon("bar-chart")}<span>Analytics</span></button>
       <button type="button" data-act="tab-alerts" ${tab === "alerts" ? 'aria-current="page"' : ""}>${icon("bell")}<span>Alerts</span></button>
     </nav>
     <div class="c-actions">${extra}
@@ -3284,6 +3321,177 @@ async function drawSiteMode(box, hook) {
   save.onclick = () => set(false);
 }
 
+// ---------- Analytics: Vercel's counter (kept for good by the site) + Google Analytics, in one view ----------
+let an = { range: "30", grain: "day", data: null, status: null, titles: null };
+const anDay = (d) => d.toISOString().slice(0, 10);
+const anAdd = (s, n) => { const d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return anDay(d); };
+const anFmt = (n) => (n >= 10000 ? `${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : Math.round(n).toLocaleString("en-US"));
+const anTime = (s) => { s = Math.round(s || 0); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`; };
+let anCountry; try { anCountry = new Intl.DisplayNames(["en"], { type: "region" }); } catch { anCountry = null; }
+const anCountryName = (c) => { if (!c || c === "(not set)") return "Unknown"; try { return anCountry?.of(c.toUpperCase()) || c; } catch { return c; } };
+// which bucket a day falls in: the day, its week (starting Monday), month or year
+function anBucket(date, grain) {
+  if (grain === "year") return date.slice(0, 4);
+  if (grain === "month") return date.slice(0, 7);
+  if (grain === "week") { const d = new Date(date + "T00:00:00Z"), wd = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - wd); return anDay(d); }
+  return date;
+}
+const anLabel = (k, grain) => {
+  const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  if (grain === "year") return k;
+  if (grain === "month") return `${M[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}`;
+  return `${+k.slice(8, 10)} ${M[+k.slice(5, 7) - 1]}${grain === "week" ? " (week)" : ""}`;
+};
+function anRange() {
+  const to = anDay(new Date());
+  const from = an.range === "all" ? "2025-01-01" : anAdd(to, -(+an.range - 1));
+  return { from, to };
+}
+async function renderAnalytics(flash = "", kind = "ok") {
+  tab = "analytics";
+  app.innerHTML = topBar() + `<main class="wrap c an-page">
+    <div class="list-head"><div><span class="label">Analytics</span><h1>Visitors</h1></div>
+      <div class="an-ctl">
+        <div class="seg" role="group" aria-label="Period">${[["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["365", "12 months"], ["all", "All time"]].map(([k, n]) => `<button type="button" data-an-range="${k}" aria-pressed="${an.range === k}">${n}</button>`).join("")}</div>
+        <div class="seg" role="group" aria-label="Show by">${[["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]].map(([k, n]) => `<button type="button" data-an-grain="${k}" aria-pressed="${an.grain === k}">${n}</button>`).join("")}</div>
+      </div></div>
+    <p class="status ${kind}" id="st">${esc(flash)}</p>
+    <div id="an-body"><div class="panel empty">Loading…</div></div>
+    <details class="panel an-conn" id="an-conn"><summary><b>Connections</b> <span class="hint" id="an-conn-sum"></span></summary><div id="an-conn-in"></div></details>
+  </main>`;
+  app.querySelector(".an-ctl").onclick = (e) => {
+    const r = e.target.closest("[data-an-range]"), g = e.target.closest("[data-an-grain]");
+    if (r) { an.range = r.dataset.anRange; an.data = null; if (an.range === "all" && an.grain === "day") an.grain = "month"; if (an.range === "7" && an.grain !== "day") an.grain = "day"; renderAnalytics(); }
+    if (g) { an.grain = g.dataset.anGrain; renderAnalytics(); }
+  };
+  try {
+    const { from, to } = anRange();
+    const [st, rep, list] = await Promise.all([api("anStatus"), an.data && an.data.from === from ? an.data : api("anReport", { query: `&from=${from}&to=${to}` }), an.titles ? null : api("list").catch(() => ({ articles: [] }))]);
+    an.status = st; an.data = rep;
+    if (list) an.titles = Object.fromEntries((list.articles || []).map((a) => [a.slug, a.title]));
+    anConnections();
+    anDraw();
+  } catch (err) { if (err.message !== "auth") document.getElementById("an-body").innerHTML = `<div class="panel empty status err">${esc(err.message)}</div>`; }
+}
+function anPageName(path) {
+  const m = /^(?:\/([a-z]{2}))?\/articles\/([^/]+)\/?$/.exec(path || "");
+  const LN = { he: "Hebrew", ja: "Japanese", ko: "Korean", de: "German", es: "Spanish", fr: "French" };
+  if (m && an.titles?.[m[2]]) return `${an.titles[m[2]]}${m[1] ? ` (${LN[m[1]] || m[1]})` : ""}`;
+  const named = { "/": "Home page", "/preview/": "Home page (full site, before launch)", "/articles/": "All articles", "/issues/": "Issues", "/about/": "Info", "/store/": "Store", "/privacy/": "Privacy policy", "/accessibility/": "Accessibility statement" };
+  const k = (path || "/").replace(/^\/[a-z]{2}(?=\/)/, "");
+  return named[k] ? `${named[k]}${k !== path ? ` (${path.slice(1, 3)})` : ""}` : path;
+}
+function anDraw() {
+  const box = document.getElementById("an-body"), d = an.data, st = an.status, { from, to } = anRange();
+  const V = d.vercel || {}, G = d.ga && !d.ga.error ? d.ga : null;
+  const vDays = Object.entries(V).sort(([a], [b]) => (a < b ? -1 : 1));
+  if (!st.vercel && !G) {
+    box.innerHTML = `<div class="panel empty">Nothing connected yet. Open <b>Connections</b> below: Vercel first (it brings in the last 30 days right away), then Google Analytics.</div>`;
+    document.getElementById("an-conn").open = true; return;
+  }
+  // buckets for the chart
+  const first = [vDays[0]?.[0], G?.days.find((x) => x.users)?.date].filter(Boolean).sort()[0] || from;
+  const start = an.range === "all" ? first : from;
+  const keys = []; for (let x = start; x <= to; x = anAdd(x, 1)) { const k = anBucket(x, an.grain); if (keys[keys.length - 1] !== k) keys.push(k); }
+  const B = Object.fromEntries(keys.map((k) => [k, { v: 0, pv: 0, gu: 0 }]));
+  for (const [date, x] of vDays) { const b = B[anBucket(date, an.grain)]; if (b) { b.v += x.v; b.pv += x.pv; } }
+  for (const x of G?.days || []) { const b = B[anBucket(x.date, an.grain)]; if (b) b.gu += x.users; }
+  // totals
+  const sum = (arr, f) => arr.reduce((t, x) => t + f(x), 0);
+  const tv = sum(vDays, ([, x]) => x.v), tpv = sum(vDays, ([, x]) => x.pv);
+  const T = G?.totals;
+  const card = (label, value, note) => `<div class="an-card"><span class="label">${label}</span><b>${value}</b><span class="hint">${note}</span></div>`;
+  // pages: views from the counter, time spent from Google
+  const P = {};
+  const norm = (p) => (p || "/").replace(/\/?$/, "/").replace(/\/index\.html\/$/, "/");
+  for (const [, x] of vDays) for (const [p, pv, v] of x.p || []) { const k = norm(p); (P[k] ||= { pv: 0, v: 0, gv: 0, eng: 0 }); P[k].pv += pv; P[k].v += v; }
+  for (const x of G?.pages || []) { const k = norm(x.path); (P[k] ||= { pv: 0, v: 0, gv: 0, eng: 0 }); P[k].gv += x.views; P[k].eng += x.eng; }
+  const pages = Object.entries(P).sort((a, b) => (b[1].pv || b[1].gv) - (a[1].pv || a[1].gv)).slice(0, 40);
+  const C = {};
+  for (const [, x] of vDays) for (const [c, pv, v] of x.c || []) { (C[c] ||= { v: 0, g: 0 }); C[c].v += v; }
+  for (const x of G?.countries || []) { (C[x.code] ||= { v: 0, g: 0 }); C[x.code].g += x.users; }
+  const countries = Object.entries(C).sort((a, b) => (b[1].v || b[1].g) - (a[1].v || a[1].g)).slice(0, 30);
+  const R = {};
+  for (const [, x] of vDays) for (const [r, pv, v] of x.r || []) { const k = r || "Direct (typed or bookmarked)"; (R[k] ||= 0); R[k] += v; }
+  const refs = Object.entries(R).sort((a, b) => b[1] - a[1]).slice(0, 25);
+  const D = {};
+  for (const [, x] of vDays) for (const [k, pv, v] of x.d || []) { D[k] = (D[k] || 0) + v; }
+  if (!Object.keys(D).length) for (const x of G?.devices || []) D[x.device] = x.users;
+  const bar = (n, max) => `<span class="an-bar" style="--w:${max ? Math.max(2, (n / max) * 100) : 0}%"></span>`;
+  const maxC = Math.max(1, ...countries.map(([, x]) => x.v || x.g)), maxR = Math.max(1, ...refs.map(([, n]) => n)), maxD = Math.max(1, ...Object.values(D));
+  box.innerHTML = `
+    <div class="an-cards">
+      ${card("Visitors", anFmt(tv), "site counter · each day's visitors added up")}
+      ${card("Page views", anFmt(tpv), "site counter")}
+      ${G ? card("Unique visitors", anFmt(T.users), `Google · ${anFmt(T.newUsers)} new`) : ""}
+      ${G ? card("Time per visit", anTime(T.sessions ? T.eng / T.sessions : 0), `Google · engaged time, ${Math.round(T.engagementRate * 100)}% engaged visits`) : ""}
+      ${G ? card("Time per page", anTime(T.views ? T.eng / T.views : 0), "Google · average for a page view") : ""}
+    </div>
+    ${d.ga?.error ? `<p class="status err">Google Analytics: ${esc(d.ga.error)}</p>` : ""}
+    <section class="panel an-chart"><div class="an-legend"><span class="k1">Visitors</span><span class="k2">Page views</span>${G ? `<span class="k3">Google visitors</span>` : ""}</div>${anChart(keys, B, !!G)}</section>
+    <div class="an-grid">
+      <section class="panel"><h2>Pages</h2><table class="an-t"><thead><tr><th>Page</th><th>Views</th><th>Visitors</th>${G ? "<th>Time per view</th>" : ""}</tr></thead><tbody>
+        ${pages.map(([p, x]) => `<tr><td><a href="${esc(p)}" target="_blank" rel="noopener" title="${esc(p)}">${esc(anPageName(p))}</a></td><td>${anFmt(x.pv || x.gv)}</td><td>${anFmt(x.v)}</td>${G ? `<td>${x.gv ? anTime(x.eng / x.gv) : "–"}</td>` : ""}</tr>`).join("") || `<tr><td colspan="4" class="hint">No visits in this period.</td></tr>`}</tbody></table></section>
+      <section class="panel"><h2>Countries</h2><table class="an-t"><tbody>
+        ${countries.map(([c, x]) => `<tr><td>${esc(anCountryName(c))}</td><td class="an-bt">${bar(x.v || x.g, maxC)}<span>${anFmt(x.v || x.g)}</span></td></tr>`).join("") || `<tr><td class="hint">No visits in this period.</td></tr>`}</tbody></table></section>
+      <section class="panel"><h2>Where visitors came from</h2><table class="an-t"><tbody>
+        ${refs.map(([r, n]) => `<tr><td>${esc(r)}</td><td class="an-bt">${bar(n, maxR)}<span>${anFmt(n)}</span></td></tr>`).join("") || `<tr><td class="hint">${st.vercel ? "No visits in this period." : "Connect Vercel to see this."}</td></tr>`}</tbody></table>
+        ${G?.sources?.length ? `<h3>Google's view (source / medium)</h3><table class="an-t"><tbody>${G.sources.slice(0, 15).map((x) => `<tr><td>${esc(x.source)} <span class="hint">/ ${esc(x.medium)}</span></td><td>${anFmt(x.sessions)} visits</td></tr>`).join("")}</tbody></table>` : ""}</section>
+      <section class="panel"><h2>Devices</h2><table class="an-t"><tbody>
+        ${Object.entries(D).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<tr><td>${esc(k[0].toUpperCase() + k.slice(1))}</td><td class="an-bt">${bar(n, maxD)}<span>${anFmt(n)}</span></td></tr>`).join("") || `<tr><td class="hint">No visits in this period.</td></tr>`}</tbody></table></section>
+    </div>
+    <p class="hint an-note"><b>Site counter</b> (Vercel): counts every visitor, no cookies, kept here for good from ${vDays[0] ? esc(vDays[0][0]) : "the day Vercel is connected"} · copied once a day${st.archived ? `, last ${esc(new Date(st.archived.at).toLocaleString("en-GB", { timeZone: "Asia/Jerusalem", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}` : ""} · <button type="button" class="linkish" id="an-now">update now</button>.
+      <b>Google Analytics</b>: time spent and real unique visitors; doesn't count visitors who decline cookies or block trackers. Days are UTC days.</p>`;
+  const now = document.getElementById("an-now");
+  if (now) now.onclick = async () => { status("Copying the latest numbers from Vercel…"); try { await api("anArchive", { method: "POST" }); an.data = null; renderAnalytics("Updated."); } catch (err) { if (err.message !== "auth") status(err.message, "err"); } };
+}
+// a line chart in SVG: visitors, page views, and Google's visitors (dashed)
+function anChart(keys, B, withG) {
+  const W = 1000, H = 280, L = 44, Rr = 10, Tp = 14, Bt = 34, n = keys.length;
+  const max = Math.max(4, ...keys.map((k) => Math.max(B[k].pv, B[k].v, B[k].gu)));
+  const step = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / step) * step;
+  const x = (i) => L + (n <= 1 ? (W - L - Rr) / 2 : (i * (W - L - Rr)) / (n - 1)), y = (v) => Tp + (H - Tp - Bt) * (1 - v / top);
+  const line = (f) => keys.map((k, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(f(B[k])).toFixed(1)}`).join("");
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => `<g><line x1="${L}" x2="${W - Rr}" y1="${y(top * t)}" y2="${y(top * t)}" class="an-grid-l"/><text x="${L - 6}" y="${y(top * t) + 4}" text-anchor="end">${anFmt(top * t)}</text></g>`).join("");
+  const every = Math.max(1, Math.ceil(n / 10));
+  const xl = keys.map((k, i) => (i % every === 0 || i === n - 1 ? `<text x="${x(i)}" y="${H - 10}" text-anchor="middle">${esc(anLabel(k, an.grain).replace(" (week)", ""))}</text>` : "")).join("");
+  const dots = keys.map((k, i) => `<g class="an-pt"><rect x="${x(i) - Math.max(4, (W - L) / n / 2)}" y="${Tp}" width="${Math.max(8, (W - L) / n)}" height="${H - Tp - Bt}" fill="transparent"/><title>${esc(anLabel(k, an.grain))}\nVisitors: ${B[k].v}\nPage views: ${B[k].pv}${withG ? `\nGoogle visitors: ${B[k].gu}` : ""}</title></g>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" class="an-svg" role="img" aria-label="Visitors and page views over time">${ticks}${xl}
+    <path d="${line((b) => b.pv)}" class="an-l2"/><path d="${line((b) => b.v)}" class="an-l1"/>${withG ? `<path d="${line((b) => b.gu)}" class="an-l3"/>` : ""}${n <= 60 ? keys.map((k, i) => `<circle cx="${x(i)}" cy="${y(B[k].v)}" r="3" class="an-c1"/>`).join("") : ""}${dots}</svg>`;
+}
+function anConnections() {
+  const st = an.status, box = document.getElementById("an-conn-in");
+  document.getElementById("an-conn-sum").textContent = `Vercel: ${st.vercel ? "connected" : "not connected"} · Google Analytics: ${st.ga ? "connected" : "not connected"}`;
+  box.innerHTML = `<div class="an-conn-grid">
+    <div class="an-c-box"><h3>Vercel (site counter) ${st.vercel ? `<span class="pill live">Connected</span>` : ""}</h3>
+      <ol class="hint"><li>In Vercel, click your picture (top right) → <b>Account Settings</b> → <b>Tokens</b>.</li>
+        <li>Create a token: name it <b>Zazzi analytics</b>, scope <b>your account</b> (where the zazzimag project is), expiration <b>No expiration</b>.</li>
+        <li>Copy it and paste it here. The last 30 days are copied right away, then every day.</li></ol>
+      <label>Vercel token<input type="password" id="an-vt" autocomplete="off" placeholder="${st.vercel ? "Saved. Paste a new one to replace it" : ""}"></label>
+      <div class="an-row"><button type="button" class="b primary" id="an-vs">${icon("save")}<span>Save</span></button>${st.vercel ? `<button type="button" class="b sm danger" id="an-vx">Disconnect</button>` : ""}</div></div>
+    <div class="an-c-box"><h3>Google Analytics ${st.ga ? `<span class="pill live">Connected</span>` : ""}</h3>
+      ${st.ga ? `<p class="hint">Reading property ${esc(st.ga.propertyId)} as ${esc(st.ga.email)}.</p>` : ""}
+      <ol class="hint"><li>Open <a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a> with the same Google account. Create a project named <b>Zazzi analytics</b>.</li>
+        <li>In the search bar, open <b>Google Analytics Data API</b> and click <b>Enable</b>.</li>
+        <li>Go to <b>IAM &amp; Admin → Service accounts → Create service account</b>, name it <b>zazzi-analytics</b>, click <b>Done</b> (no roles needed).</li>
+        <li>Open it → <b>Keys → Add key → Create new key → JSON</b>. A file downloads.</li>
+        <li>In Google Analytics → <b>Admin → Property access management</b> → <b>+</b> → add the service account's email (in the file, ending in <i>iam.gserviceaccount.com</i>) as a <b>Viewer</b>.</li>
+        <li>In Google Analytics → <b>Admin → Property details</b>, copy the <b>Property ID</b> (a number).</li></ol>
+      <label>Property ID<input id="an-gp" inputmode="numeric" value="${esc(st.ga?.propertyId || "")}" placeholder="123456789"></label>
+      <label>Key file (JSON)<input type="file" id="an-gk" accept=".json,application/json"></label>
+      <div class="an-row"><button type="button" class="b primary" id="an-gs">${icon("save")}<span>Save</span></button>${st.ga ? `<button type="button" class="b sm danger" id="an-gx">Disconnect</button>` : ""}</div></div></div>`;
+  const go = async (fn, msg) => { try { const r = await fn(); an.data = null; renderAnalytics(typeof msg === "function" ? msg(r) : msg); } catch (err) { if (err.message !== "auth") status(err.message, "err"); } };
+  box.querySelector("#an-vs").onclick = () => { const t = box.querySelector("#an-vt").value.trim(); if (!t) return status("Paste the Vercel token first.", "err"); status("Connecting to Vercel and copying the last 30 days…"); go(() => api("anSaveVercel", { method: "POST", body: { token: t } }), (r) => (r.archived?.ok ? `Vercel connected. ${r.archived.days} days copied.` : `Vercel connected, but copying failed: ${r.archived?.error || "unknown error"}`)); };
+  box.querySelector("#an-vx")?.addEventListener("click", () => go(() => api("anSaveVercel", { method: "POST", body: { token: "" } }), "Vercel disconnected. The days already copied stay."));
+  box.querySelector("#an-gs").onclick = async () => {
+    const f = box.querySelector("#an-gk").files[0], propertyId = box.querySelector("#an-gp").value.trim();
+    const key = f ? await f.text() : "";
+    status("Checking with Google…");
+    go(() => api("anSaveGA", { method: "POST", body: { key, propertyId } }), "Google Analytics connected.");
+  };
+  box.querySelector("#an-gx")?.addEventListener("click", () => go(() => api("anSaveGA", { method: "POST", body: { remove: true } }), "Google Analytics disconnected."));
+}
+
 // ---------- Alerts: an email when something stops working ----------
 async function renderAlerts(flash = "", kind = "ok") {
   tab = "alerts";
@@ -3342,6 +3550,7 @@ app.addEventListener("click", async (e) => {
   if (act === "tab-hebrew") renderHebrew();
   if (act === "tab-publish") renderPublish();
   if (act === "tab-alerts") renderAlerts();
+  if (act === "tab-analytics") renderAnalytics();
   if (act === "tab-queue") renderQueue();
   if (act.startsWith("q-")) qClick(act, e);
   if (act === "vid-choose") document.getElementById("vid-file").click();

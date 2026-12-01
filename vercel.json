@@ -46,6 +46,9 @@
     "api/stage.js": {
       "maxDuration": 60,
       "includeFiles": "{build.mjs,package.json,lib/**,content/**,public/**}"
+    },
+    "api/health.js": {
+      "maxDuration": 60
     }
   }
 }
