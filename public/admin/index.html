@@ -230,6 +230,13 @@
   .car-ph img{width:100%;height:100%;object-fit:cover;display:block}
   .car-ph.on{border-color:var(--fg)}
   .car-up{display:grid;place-items:center}
+  .car-style{display:grid;gap:10px;border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+  .car-st-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .car-st-row .label{min-width:110px}
+  .car-st-row select{width:auto;min-width:170px}
+  .car-st-row input[type=range]{width:160px}
+  .car-st-row output{min-width:44px;font-variant-numeric:tabular-nums}
+  .car-st-row input[type=color]{width:44px;height:34px;padding:2px;border-radius:4px}
   .car-all{display:grid;gap:14px;max-width:1100px}
   @media (max-width:1100px){.car-grid{grid-template-columns:1fr}.car-strip{grid-auto-flow:column;grid-auto-columns:160px;max-height:none;overflow-x:auto}.car-main{position:static}}
   .pill.draft{background:#fff4e0;border-color:#f3d9a6;color:#8a5a00}
@@ -935,12 +942,24 @@ const CAR_W = 1080, CAR_H = 1350, CAR_MAX = 10;
 let car = null;
 const carImgs = new Map();
 const carImg = async (src) => { if (!carImgs.has(src)) carImgs.set(src, await loadImg(src)); return carImgs.get(src); };
+// Style of the slides (fonts, sizes, colours): the same for every slide, remembered in this browser
+const CAR_STYLE0 = { head: "Anton", text: "Poppins", label: "Poppins", headSize: 100, textSize: 100, labelSize: 100, headColor: "#ffffff", textColor: "#ffffff", boxColor: "#000000", boxText: "#ffffff" };
+let carSt = (() => { try { return { ...CAR_STYLE0, ...JSON.parse(localStorage.getItem("zz-car-style") || "{}") }; } catch { return { ...CAR_STYLE0 }; } })();
+const carKeep = () => { try { localStorage.setItem("zz-car-style", JSON.stringify(carSt)); } catch {} };
+const CAR_FONTS = ["Anton", "Bebas Neue", "Oswald", "Poppins", ...FREE_FONTS.map((f) => f.name).filter((n) => !["Anton", "Bebas Neue", "Oswald"].includes(n))];
+const CAR_ONE = ["Anton", "Bebas Neue", "DM Serif Display", "Instrument Serif"]; // fonts with a single weight
+const carFace = (n) => `"${n}", ${FREE_FONTS.find((f) => f.name === n)?.fallback || "sans-serif"}`;
+const cH = (z) => `${CAR_ONE.includes(carSt.head) ? 400 : 800} ${z}px ${carFace(carSt.head)}`;
+const cT = (z) => `${carSt.text === "Poppins" ? 300 : 400} ${z}px ${carFace(carSt.text)}`;
+const cL = (z) => `500 ${z}px ${carFace(carSt.label)}`;
+const kH = () => carSt.headSize / 100, kT = () => carSt.textSize / 100, kL = () => carSt.labelSize / 100;
 async function carFonts() {
-  if (!document.getElementById("car-fonts")) {
-    document.head.insertAdjacentHTML("beforeend", `<link id="car-fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Poppins:wght@300;500;800&display=swap">`);
-    await new Promise((ok) => { const l = document.getElementById("car-fonts"); l.onload = ok; l.onerror = ok; setTimeout(ok, 4000); });
-  }
-  await Promise.all(["400 80px Anton", "300 40px Poppins", "500 30px Poppins", "800 50px Poppins"].map((f) => document.fonts.load(f).catch(() => {})));
+  const add = (id, href) => { if (!href || document.getElementById(id)) return null; document.head.insertAdjacentHTML("beforeend", `<link id="${id}" rel="stylesheet" href="${href}">`);
+    return new Promise((ok) => { const l = document.getElementById(id); l.onload = ok; l.onerror = ok; setTimeout(ok, 4000); }); };
+  const names = [carSt.head, carSt.text, carSt.label].filter((n) => n !== "Poppins");
+  await Promise.all([add("car-fonts", "https://fonts.googleapis.com/css2?family=Anton&family=Poppins:wght@300;500;800&display=swap"),
+    ...names.map((n) => add(`car-f-${n.replace(/\W/g, "")}`, googleUrl([n])))]);
+  await Promise.all([cH(80), cT(40), cL(30), "800 50px Poppins"].map((f) => document.fonts.load(f).catch(() => {})));
 }
 const plain = (md) => String(md || "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 function shortText(t, max = 190) {
@@ -1012,23 +1031,23 @@ function carFit(ctx, text, font, maxW, maxLines, big, small) {
 }
 function carBox(ctx, text, x, y, h, font, pad, align = "left") {
   ctx.font = font; const w = ctx.measureText(text).width + pad * 2, bx = align === "center" ? x - w / 2 : x;
-  ctx.fillStyle = "#000"; ctx.fillRect(bx, y, w, h);
-  ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText(text, bx + pad, y + h / 2 + 2);
+  ctx.fillStyle = carSt.boxColor; ctx.fillRect(bx, y, w, h);
+  ctx.fillStyle = carSt.boxText; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText(text, bx + pad, y + h / 2 + 2);
   return w;
 }
 function carPin(ctx, x, y, s) { // map pin, white, about s tall
   ctx.save(); ctx.translate(x, y); ctx.scale(s / 100, s / 100);
-  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(50, 88, 40, 11, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(50, 86, 26, 6, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(50, 34, 28, Math.PI * 0.82, Math.PI * 0.18); ctx.lineTo(50, 84); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(50, 34, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = carSt.boxText; ctx.beginPath(); ctx.ellipse(50, 88, 40, 11, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.ellipse(50, 86, 26, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = carSt.boxText; ctx.beginPath(); ctx.arc(50, 34, 28, Math.PI * 0.82, Math.PI * 0.18); ctx.lineTo(50, 84); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.arc(50, 34, 11, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 function carNext(ctx) {
   const y = 1243, h = 58, x = 846;
-  ctx.fillStyle = "#000"; ctx.beginPath(); ctx.roundRect(x, y, CAR_W - x + 40, h, 29); ctx.fill();
-  ctx.fillStyle = "#fff"; ctx.font = "800 44px Poppins"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText("NEXT", x + 26, y + h / 2 + 3);
-  ctx.strokeStyle = "#fff"; ctx.lineWidth = 7; ctx.lineJoin = "miter"; ctx.lineCap = "butt";
+  ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.roundRect(x, y, CAR_W - x + 40, h, 29); ctx.fill();
+  ctx.fillStyle = carSt.boxText; ctx.font = "800 44px Poppins"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText("NEXT", x + 26, y + h / 2 + 3);
+  ctx.strokeStyle = carSt.boxText; ctx.lineWidth = 7; ctx.lineJoin = "miter"; ctx.lineCap = "butt";
   for (const dx of [0, 20]) { ctx.beginPath(); ctx.moveTo(x + 178 + dx, y + 13); ctx.lineTo(x + 196 + dx, y + h / 2); ctx.lineTo(x + 178 + dx, y + h - 13); ctx.stroke(); }
 }
 function carShade(ctx, from, to, a0, a1) {
@@ -1049,43 +1068,43 @@ async function carDraw(cv, s, i, n) {
   if (s.type === "cover") {
     ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.fillRect(0, 0, CAR_W, CAR_H);
     carShade(ctx, 0, 380, 0.4, 0); carShade(ctx, 520, CAR_H, 0, 0.62);
-    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#fff";
-    if (s.kicker) { const k = carFit(ctx, s.kicker.toUpperCase(), (z) => `400 ${z}px Anton`, 900, 2, 104, 56); k.l.forEach((l, j) => ctx.fillText(l, CAR_W / 2, 200 + j * k.s * 1.02)); }
-    const t = carFit(ctx, (s.title || "").toUpperCase(), (z) => `400 ${z}px Anton`, 880, 5, 170, 70), lh = t.s * 1.0;
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = carSt.headColor;
+    if (s.kicker) { const k = carFit(ctx, s.kicker.toUpperCase(), cH, 900, 2, 104 * kH(), 40); k.l.forEach((l, j) => ctx.fillText(l, CAR_W / 2, 200 + j * k.s * 1.02)); }
+    const t = carFit(ctx, (s.title || "").toUpperCase(), cH, 880, 5, 170 * kH(), 50), lh = t.s * 1.0;
     const top = 1190 - t.l.length * lh;
-    ctx.lineWidth = Math.max(3, t.s / 42); ctx.strokeStyle = "#fff"; ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(3, t.s / 42); ctx.strokeStyle = carSt.headColor; ctx.lineJoin = "round";
     t.l.forEach((l, j) => ctx.strokeText(l, CAR_W / 2, top + (j + 1) * lh - t.s * 0.08));
-    if (label) carBox(ctx, label, CAR_W / 2, 1212, 62, "500 34px Poppins", 34, "center");
+    if (label) carBox(ctx, label, CAR_W / 2, 1212, 62 * kL(), cL(34 * kL()), 34 * kL(), "center");
   } else if (s.type === "item") {
     carShade(ctx, 820, CAR_H, 0, 0.62);
-    if (label) carBox(ctx, label, 0, 46, 62, "500 34px Poppins", 36);
+    if (label) carBox(ctx, label, 0, 46, 62 * kL(), cL(34 * kL()), 36 * kL());
     let y = 1135;
     if (s.heading) {
-      const padL = s.pin ? 124 : 28, h = 112, maxW = 950 - 108 - padL - 30;
-      const f = carFit(ctx, s.heading, (z) => `400 ${z}px Anton`, maxW, 1, 84, 44);
-      ctx.font = `400 ${f.s}px Anton`; const w = Math.min(ctx.measureText(f.l[0] || "").width, maxW) + padL + 30;
-      ctx.fillStyle = "#000"; ctx.fillRect(108, y - 163, w, h);
-      if (s.pin) carPin(ctx, 124, y - 157, 98);
-      ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(f.l[0] || "", 108 + padL, y - 163 + h / 2 + 4);
+      const h = Math.round(112 * Math.min(1.4, Math.max(0.6, kH()))), top = y - 51 - h, padL = s.pin ? 16 + h * 0.96 : 28, maxW = 950 - 108 - padL - 30;
+      const f = carFit(ctx, s.heading, cH, maxW, 1, 84 * kH(), 30);
+      ctx.font = cH(f.s); const w = Math.min(ctx.measureText(f.l[0] || "").width, maxW) + padL + 30;
+      ctx.fillStyle = carSt.boxColor; ctx.fillRect(108, top, w, h);
+      if (s.pin) carPin(ctx, 124, top + 6, h - 14);
+      ctx.fillStyle = carSt.boxText; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(f.l[0] || "", 108 + padL, top + h / 2 + 4);
     } else y = 1080;
     if (s.text) {
-      const t = carFit(ctx, s.text, (z) => `300 ${z}px Poppins`, 864, 3, 40, 28);
-      ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      const t = carFit(ctx, s.text, cT, 864, 3, 40 * kT(), 20);
+      ctx.fillStyle = carSt.textColor; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
       t.l.forEach((l, j) => ctx.fillText(l, 108, y + 4 + j * t.s * 1.02));
     }
   } else {
     ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fillRect(0, 0, CAR_W, CAR_H);
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    const a = carFit(ctx, (s.line1 || "").toUpperCase(), (z) => `400 ${z}px Anton`, 860, 1, 210, 80);
-    const b = carFit(ctx, (s.line2 || "").toUpperCase(), (z) => `400 ${z}px Anton`, 900, 1, 170, 70);
+    const a = carFit(ctx, (s.line1 || "").toUpperCase(), cH, 860, 1, 210 * kH(), 50);
+    const b = carFit(ctx, (s.line2 || "").toUpperCase(), cH, 900, 1, 170 * kH(), 50);
     let y = 540;
-    if (label) { carBox(ctx, label, CAR_W / 2, y - 130, 62, "500 34px Poppins", 34, "center"); }
+    if (label) { carBox(ctx, label, CAR_W / 2, y - 130, 62 * kL(), cL(34 * kL()), 34 * kL(), "center"); }
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    if (s.line1) { ctx.font = `400 ${a.s}px Anton`; ctx.fillStyle = "#fff"; ctx.fillText(a.l[0], CAR_W / 2, y + a.s * 0.82); y += a.s * 0.9; }
-    if (s.line2) { ctx.font = `400 ${b.s}px Anton`; ctx.lineWidth = Math.max(3, b.s / 42); ctx.strokeStyle = "#fff"; ctx.strokeText(b.l[0], CAR_W / 2, y + b.s * 0.82); y += b.s * 0.95; }
+    if (s.line1) { ctx.font = cH(a.s); ctx.fillStyle = carSt.headColor; ctx.fillText(a.l[0], CAR_W / 2, y + a.s * 0.82); y += a.s * 0.9; }
+    if (s.line2) { ctx.font = cH(b.s); ctx.lineWidth = Math.max(3, b.s / 42); ctx.strokeStyle = carSt.headColor; ctx.strokeText(b.l[0], CAR_W / 2, y + b.s * 0.82); y += b.s * 0.95; }
     y += 40;
-    if (s.link) { carBox(ctx, s.link, CAR_W / 2, y, 72, "500 42px Poppins", 40, "center"); y += 72 + 26; }
-    if (s.note) { ctx.font = "500 32px Poppins"; ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(s.note, CAR_W / 2, y); }
+    if (s.link) { carBox(ctx, s.link, CAR_W / 2, y, 72 * kL(), cL(42 * kL()), 40 * kL(), "center"); y += 72 * kL() + 26; }
+    if (s.note) { ctx.font = cL(32 * kL()); ctx.fillStyle = carSt.textColor; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(s.note, CAR_W / 2, y); }
   }
   if (car.arrow && i < n - 1) carNext(ctx);
 }
@@ -1118,6 +1137,12 @@ function renderCarousel(flash = "") {
     <section class="panel car-all">
       <div class="two"><label for="car-label">Label on the slides <span class="hint">the black tag, like "Tokyo city guide"; empty for none</span><input id="car-label" value="${esc(car.label)}"></label>
       <label class="switch" style="align-self:end"><input type="checkbox" id="car-arrow" ${car.arrow ? "checked" : ""}> "NEXT" arrow on every slide but the last</label></div>
+      <fieldset class="car-style"><legend>Style <span class="hint">for all slides; remembered for your next carousel</span></legend>
+        <div class="car-st-row"><span class="label">Headlines</span><select data-st="head">${CAR_FONTS.map((n) => `<option ${n === carSt.head ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><input type="range" min="50" max="160" step="5" data-st="headSize" value="${carSt.headSize}" aria-label="Headline size"><output>${carSt.headSize}%</output><input type="color" data-st="headColor" value="${carSt.headColor}" aria-label="Headline colour"></div>
+        <div class="car-st-row"><span class="label">Text</span><select data-st="text">${CAR_FONTS.map((n) => `<option ${n === carSt.text ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><input type="range" min="50" max="160" step="5" data-st="textSize" value="${carSt.textSize}" aria-label="Text size"><output>${carSt.textSize}%</output><input type="color" data-st="textColor" value="${carSt.textColor}" aria-label="Text colour"></div>
+        <div class="car-st-row"><span class="label">Boxes & labels</span><select data-st="label">${CAR_FONTS.map((n) => `<option ${n === carSt.label ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><input type="range" min="50" max="160" step="5" data-st="labelSize" value="${carSt.labelSize}" aria-label="Label size"><output>${carSt.labelSize}%</output><input type="color" data-st="boxText" value="${carSt.boxText}" aria-label="Text colour in the boxes" title="Text in the boxes"></div>
+        <div class="car-st-row"><span class="label">Box colour</span><input type="color" data-st="boxColor" value="${carSt.boxColor}" aria-label="Box colour"><span class="hint">the label, heading boxes, address and NEXT arrow</span><span style="flex:1"></span><button type="button" class="b sm" id="car-st-reset">${icon("rotate-ccw")}<span>Original style</span></button></div>
+      </fieldset>
       <label for="car-cap">Caption <span class="hint">you can change it again in Scheduled posts</span><textarea id="car-cap" style="min-height:130px">${esc(car.caption)}</textarea></label>
       <div class="save-bar"><button class="b primary" type="button" id="car-queue">${icon("images")}<span>Add to scheduled posts</span></button>
         <button class="b" type="button" id="car-dl">${icon("save")}<span>Download the slides</span></button>
@@ -1130,6 +1155,15 @@ function renderCarousel(flash = "") {
   $("car-label").oninput = (e) => { car.label = e.target.value; carRedraw(true); };
   $("car-arrow").onchange = (e) => { car.arrow = e.target.checked; carRedraw(true); };
   $("car-cap").oninput = (e) => { car.caption = e.target.value; };
+  const stBox = document.querySelector(".car-style");
+  stBox.oninput = stBox.onchange = async (e) => {
+    const k = e.target.dataset.st; if (!k) return;
+    carSt[k] = e.target.type === "range" ? +e.target.value : e.target.value; carKeep();
+    if (e.target.type === "range") e.target.nextElementSibling.textContent = `${carSt[k]}%`;
+    if (e.target.tagName === "SELECT") { status("Loading the font…"); await carFonts(); status(""); }
+    if (e.type === "change" || e.target.type !== "range") carRedraw(true); else carRedraw();
+  };
+  $("car-st-reset").onclick = async () => { carSt = { ...CAR_STYLE0 }; carKeep(); await carFonts(); renderCarousel(); };
   $("car-zoom").oninput = (e) => { car.slides[car.sel].zoom = +e.target.value; carRedraw(); };
   $("car-reset").onclick = () => openCarousel(car.slug);
   $("car-dl").onclick = carDownload;
