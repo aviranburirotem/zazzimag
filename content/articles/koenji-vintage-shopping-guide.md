@@ -2,7 +2,7 @@
 title: Beyond the Usual: 4 Vintage Shops to Discover in Koenji
 dek: Discover 4 unique vintage shops in Koenji, Tokyo, and explore a distinctive selection of carefully chosen secondhand clothing, original pieces and authentic vintage fashion.
 date: 2026-11-18
-category: [Guide, Trends, Street Style, Streetwear]
+category: Guide
 cover: /images/articles/koenji-vintage-shopping-guide/cover-koenji-11.jpg
 color: ff0000
 colorManual: true
