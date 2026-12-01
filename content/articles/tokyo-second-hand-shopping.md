@@ -2,7 +2,7 @@
 title: Tokyo Second-Hand Shopping: Best Thrift Stores, Resale Shops & Flea Markets
 dek: Planning a shopping trip to Tokyo? Discover the city's second-hand shops, thrift stores, designer resale boutiques and flea markets, plus tips for finding great pre-loved fashion.
 date: 2026-11-02
-category: [Guide, History]
+category: Guide
 cover: /images/articles/tokyo-second-hand-shopping/cover-2c4a5248-2.jpg
 color: bf547b
 coverPosition: 51% 100%
