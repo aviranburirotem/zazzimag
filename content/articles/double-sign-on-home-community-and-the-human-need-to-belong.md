@@ -2,7 +2,7 @@
 title: Double Sign: On Home, Community and the Human Need to Belong
 dek: Colourful woven mezuzahs and raw wooden totems meet in an intimate exhibition where different artistic expressions come together to form a shared visual story.
 date: 2026-11-30
-category: [Guide, History]
+category: Art
 cover: /images/articles/double-sign-on-home-community-and-the-human-need-to-belong/cover-4.jpg
 color: d7def2
 heroPosition: 50% 35%
