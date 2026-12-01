@@ -712,7 +712,7 @@ function renderEditor() {
   // categories: tap to choose one or more; type a new one and press Enter
   ed.cats = [...new Set([].concat(ed.data.category || []).flatMap((c) => String(c).split(",")).map((c) => c.trim()).filter(Boolean))];
   const drawCats = () => {
-    const all = [...new Set([...ed.cats, ...categories, "Street Style", "Trends", "Guide", "History", "Streetwear", "Interview"])];
+    const all = [...new Set([...ed.cats, ...categories, "Street Style", "Trends", "Guide", "History", "Streetwear", "Interview", "Art"])];
     $("f-cats").innerHTML = all.map((c) => `<button type="button" class="chip-b" aria-pressed="${ed.cats.includes(c)}" data-cat="${esc(c)}">${esc(c)}</button>`).join("");
   };
   $("f-cats").onclick = (e) => {
