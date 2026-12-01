@@ -2,7 +2,7 @@
 title: Mariko Mori: All That Shines - Between Earth and the Galaxy
 dek: Discover Mariko Mori’s All That Shines at Tokyo’s Mori Art Museum, exploring futuristic art, fashion, ancient cultures, spirituality and the cosmos.
 date: 2026-11-10
-category: [Guide, History]
+category: Art
 cover: /images/articles/mariko-mori-all-that-shines-tokyo/cover-d-2.jpg
 color: 7f00ff
 colorManual: true

@@ -90,7 +90,8 @@
   "cat:Guide": "ガイド",
   "cat:History": "歴史",
   "cat:Street Style": "ストリートスタイル",
-  "cat:Streetwear": "ストリートウェア"
+  "cat:Streetwear": "ストリートウェア",
+  "cat:Art": "美術"
  },
  "cache": {
   "11yek0p6": "トレンド",
@@ -183,9 +184,10 @@
   "jgs6o3y": "リンクをコピーしました。カカオトークに貼り付けてください。",
   "1jcf8vqo": "/strip/logo-mvwl8xy5.png",
   "12lsh9rc": "ストリートスタイル",
-  "1pan5g9a": "ストリートウェア"
+  "1pan5g9a": "ストリートウェア",
+  "14i62i23": "美術"
  },
  "edited": {},
  "engine": "google",
- "at": "2026-11-18"
+ "at": "2026-12-01"
 }
