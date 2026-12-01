@@ -212,6 +212,26 @@
   .mode-opt input{width:auto;margin:0 0 2px}
   .mode-opt .pill{justify-self:start}
   .mode-opt.on{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg)}
+  .car-grid{display:grid;grid-template-columns:250px minmax(0,1fr) 340px;gap:20px;align-items:start;margin:16px 0}
+  .car-strip{display:grid;gap:12px;max-height:calc(100vh - 160px);overflow:auto;padding-right:4px}
+  .car-th{border:1px solid var(--line);border-radius:6px;padding:6px;background:var(--bg)}
+  .car-th.on{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg)}
+  .car-pick{display:block;border:0;padding:0;background:none;cursor:pointer;width:100%}
+  .car-pick canvas{display:block;width:100%;height:auto;border-radius:3px;background:#222}
+  .car-th-bar{display:flex;gap:4px;align-items:center;margin-top:6px}
+  .car-th-bar .b.sm{padding:4px 6px;min-height:0}
+  .car-main{position:sticky;top:12px}
+  .car-main canvas{display:block;width:100%;max-width:540px;height:auto;margin:0 auto;border-radius:6px;background:#222;cursor:grab;touch-action:none}
+  .car-zoom{display:flex;gap:10px;align-items:center;max-width:540px;margin:10px auto 0;font-weight:600}
+  .car-zoom input{flex:1}
+  .car-side{display:grid;gap:12px}
+  .car-photos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .car-ph{aspect-ratio:4/5;padding:0;border:2px solid transparent;border-radius:4px;overflow:hidden;cursor:pointer;background:var(--line)}
+  .car-ph img{width:100%;height:100%;object-fit:cover;display:block}
+  .car-ph.on{border-color:var(--fg)}
+  .car-up{display:grid;place-items:center}
+  .car-all{display:grid;gap:14px;max-width:1100px}
+  @media (max-width:1100px){.car-grid{grid-template-columns:1fr}.car-strip{grid-auto-flow:column;grid-auto-columns:160px;max-height:none;overflow-x:auto}.car-main{position:static}}
   .pill.draft{background:#fff4e0;border-color:#f3d9a6;color:#8a5a00}
   .row-actions{display:flex;gap:6px}
   @media (max-width:640px){.row{grid-template-columns:52px minmax(0,1fr)}.row img,.row .noimg{width:52px;height:66px}.row-actions{grid-column:1/-1}}
@@ -555,6 +575,7 @@ async function renderList(flash = "") {
         ${a.draft ? "" : `<a class="b" href="/articles/${esc(a.slug)}/" target="_blank" rel="noopener" aria-label="View">${icon("eye")}</a>`}
         <button class="b" type="button" data-act="edit">${icon("pencil")}<span>Edit</span></button>
         ${a.draft ? "" : `<button class="b" type="button" data-act="edit-he" title="Edit the Hebrew version">${icon("globe")}<span>עברית</span></button>`}
+        ${a.draft ? "" : `<button class="b" type="button" data-act="carousel" title="Make an Instagram carousel from this article">${icon("images")}<span>Carousel</span></button>`}
         <button class="b danger" type="button" data-act="ask-delete" aria-label="Delete">${icon("trash-2")}</button>
       </div></div>`).join("");
   } catch (err) {
@@ -648,6 +669,7 @@ function renderEditor() {
         <button class="b primary" type="submit" id="save">${icon("save")}<span>Save</span></button>
         ${ed.isNew ? "" : `<a class="b" href="/articles/${esc(ed.slug)}/" target="_blank" rel="noopener">${icon("eye")}<span>Open live page</span></a>`}
         ${ed.isNew || d.draft === true ? "" : `<button class="b" type="button" id="edit-he">${icon("globe")}<span>Edit Hebrew version</span></button>`}
+        ${ed.isNew || d.draft === true ? "" : `<button class="b" type="button" id="ed-car">${icon("images")}<span>Instagram carousel</span></button>`}
         <span class="status" id="st"></span>
       </div>
     </form>
@@ -722,6 +744,7 @@ function renderEditor() {
   };
   const pickCover = () => { if (needSlug()) $("cover-file").click(); };
   $("cover-btn").onclick = pickCover; $("cover-pick").onclick = pickCover;
+  if ($("ed-car")) $("ed-car").onclick = () => openCarousel(ed.slug); // from the saved version
   if ($("edit-he")) $("edit-he").onclick = () => editTranslation(ed.slug, "he", () => openEditor(ed.slug)); // unsaved changes to the English stay unsaved
   $("cover-file").onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = "";
@@ -902,6 +925,323 @@ async function resize(file, max = 2000) {
   const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
   URL.revokeObjectURL(url);
   return c.toDataURL("image/jpeg", 0.85);
+}
+
+// ---------- Instagram carousel from an article ----------
+// Turns an article into 4:5 slides (1080 × 1350): a cover, one slide per section (its photo, heading and
+// the start of its text), and a last slide that sends people to the full story. Everything can be changed
+// here; "Add to scheduled posts" puts the slides in the Instagram queue as a carousel.
+const CAR_W = 1080, CAR_H = 1350, CAR_MAX = 10;
+let car = null;
+const carImgs = new Map();
+const carImg = async (src) => { if (!carImgs.has(src)) carImgs.set(src, await loadImg(src)); return carImgs.get(src); };
+async function carFonts() {
+  if (!document.getElementById("car-fonts")) {
+    document.head.insertAdjacentHTML("beforeend", `<link id="car-fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Poppins:wght@300;500;800&display=swap">`);
+    await new Promise((ok) => { const l = document.getElementById("car-fonts"); l.onload = ok; l.onerror = ok; setTimeout(ok, 4000); });
+  }
+  await Promise.all(["400 80px Anton", "300 40px Poppins", "500 30px Poppins", "800 50px Poppins"].map((f) => document.fonts.load(f).catch(() => {})));
+}
+const plain = (md) => String(md || "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+function shortText(t, max = 190) {
+  const s = plain(t).match(/[^.!?]+[.!?]+["”’)]?\s*/g) || [plain(t)];
+  let out = "";
+  for (const x of s) { if (out && (out + x).length > max) break; out += x; if (out.length > 110) break; }
+  out = out.trim();
+  return out.length > max ? out.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : out;
+}
+const carPos = (p) => { const m = /(\d+(?:\.\d+)?)%\s+(\d+(?:\.\d+)?)%/.exec(p || ""); return m ? [m[1] / 100, m[2] / 100] : [0.5, 0.5]; };
+
+// the article → a first set of slides
+function carFromArticle(slug, data, body) {
+  const imgRe = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g;
+  const photos = [];
+  if (data.cover) photos.push(data.cover);
+  for (const m of body.matchAll(imgRe)) if (!photos.includes(m[2])) photos.push(m[2]);
+  // sections: ## / ### headings and what follows them
+  const sections = []; let cur = { heading: "", lines: [] };
+  for (const line of body.split("\n")) {
+    const h = /^#{2,3}\s+(.+)/.exec(line);
+    if (h) { sections.push(cur); cur = { heading: h[1].trim(), lines: [] }; } else cur.lines.push(line);
+  }
+  sections.push(cur);
+  const parsed = sections.map((s) => {
+    const text = s.lines.join("\n");
+    const imgs = [...text.matchAll(imgRe)].map((m) => ({ src: m[2], cap: (m[3] || m[1] || "").split("|")[0].trim() }));
+    const paras = text.split(/\n{2,}/).map((p) => p.trim()).filter((p) => p && !/^[-*]\s/.test(p) && !/^!\[/.test(p) && plain(p).length > 30);
+    return { heading: s.heading, imgs, text: paras[0] || "" };
+  });
+  let items = parsed.filter((s) => s.heading);
+  const last = items[items.length - 1];
+  if (items.length >= 3 && last && !last.imgs.length) items = items.slice(0, -1); // a closing section without a photo
+  const used = new Set(items.flatMap((s) => s.imgs.slice(0, 1).map((i) => i.src)));
+  const spare = () => photos.find((p) => p !== data.cover && !used.has(p) && (used.add(p), true));
+  let slides;
+  if (items.length) {
+    slides = items.slice(0, CAR_MAX - 2).map((s) => ({ type: "item", img: s.imgs[0]?.src || spare() || data.cover, fx: 0.5, fy: 0.35, zoom: 1, heading: s.heading, text: shortText(s.text), pin: /^\d+\s*[.)]/.test(s.heading) }));
+  } else { // no headings: one slide per photo in the text, with its caption
+    const ph = parsed.flatMap((s) => s.imgs).filter((i, k, a) => a.findIndex((x) => x.src === i.src) === k);
+    slides = ph.slice(0, CAR_MAX - 2).map((i) => ({ type: "item", img: i.src, fx: 0.5, fy: 0.35, zoom: 1, heading: "", text: shortText(i.cap), pin: false }));
+  }
+  const [cx, cy] = carPos(data.coverPosition);
+  const t = String(data.title || ""), ci = t.indexOf(":");
+  const cover = { type: "cover", img: data.cover || photos[0] || "", fx: cx, fy: cy, zoom: 1, kicker: ci > 0 ? t.slice(0, ci + 1).trim() : "", title: ci > 0 ? t.slice(ci + 1).trim() : t };
+  const endImg = photos.slice().reverse().find((p) => !slides.some((s) => s.img === p) && p !== cover.img) || photos[photos.length - 1] || cover.img;
+  const end = { type: "end", img: endImg, fx: 0.5, fy: 0.4, zoom: 1, line1: "Read the", line2: "full story", link: "zazzimag.com", note: "Link in bio" };
+  const cats = [].concat(data.category || []).flatMap((c) => String(c).split(",")).map((c) => c.trim()).filter(Boolean);
+  const tags = ["zazzimag", "tokyo", ...cats.map((c) => c.toLowerCase().replace(/[^a-z0-9]/g, ""))].filter((v, i, a) => v && a.indexOf(v) === i);
+  return {
+    slug, title: t, photos, sel: 0, label: cats[0] ? `${cats[0]}` : "Zazzi magazine", arrow: true,
+    caption: `${t}\n\n${data.dek || ""}\n\nRead the full story on zazzimag.com (link in bio).\n\n${tags.map((x) => "#" + x).join(" ")}`.replace(/\n{3,}/g, "\n\n"),
+    slides: [cover, ...slides, end],
+  };
+}
+
+// ---- drawing ----
+function carLines(ctx, text, maxW) {
+  const words = String(text).split(/\s+/).filter(Boolean), lines = [];
+  let line = "";
+  for (const w of words) { const t = line ? line + " " + w : w; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+  if (line) lines.push(line);
+  return lines;
+}
+// largest size (from big down to small) at which the text fits in maxLines lines
+function carFit(ctx, text, font, maxW, maxLines, big, small) {
+  for (let s = big; s >= small; s -= 2) { ctx.font = font(s); const l = carLines(ctx, text, maxW); if (l.length <= maxLines && l.every((x) => ctx.measureText(x).width <= maxW)) return { s, l }; }
+  ctx.font = font(small); return { s: small, l: carLines(ctx, text, maxW).slice(0, maxLines) };
+}
+function carBox(ctx, text, x, y, h, font, pad, align = "left") {
+  ctx.font = font; const w = ctx.measureText(text).width + pad * 2, bx = align === "center" ? x - w / 2 : x;
+  ctx.fillStyle = "#000"; ctx.fillRect(bx, y, w, h);
+  ctx.fillStyle = "#fff"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText(text, bx + pad, y + h / 2 + 2);
+  return w;
+}
+function carPin(ctx, x, y, s) { // map pin, white, about s tall
+  ctx.save(); ctx.translate(x, y); ctx.scale(s / 100, s / 100);
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.ellipse(50, 88, 40, 11, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(50, 86, 26, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(50, 34, 28, Math.PI * 0.82, Math.PI * 0.18); ctx.lineTo(50, 84); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(50, 34, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+function carNext(ctx) {
+  const y = 1243, h = 58, x = 846;
+  ctx.fillStyle = "#000"; ctx.beginPath(); ctx.roundRect(x, y, CAR_W - x + 40, h, 29); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "800 44px Poppins"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText("NEXT", x + 26, y + h / 2 + 3);
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 7; ctx.lineJoin = "miter"; ctx.lineCap = "butt";
+  for (const dx of [0, 20]) { ctx.beginPath(); ctx.moveTo(x + 178 + dx, y + 13); ctx.lineTo(x + 196 + dx, y + h / 2); ctx.lineTo(x + 178 + dx, y + h - 13); ctx.stroke(); }
+}
+function carShade(ctx, from, to, a0, a1) {
+  const g = ctx.createLinearGradient(0, from, 0, to); g.addColorStop(0, `rgba(0,0,0,${a0})`); g.addColorStop(1, `rgba(0,0,0,${a1})`);
+  ctx.fillStyle = g; ctx.fillRect(0, Math.min(from, to), CAR_W, Math.abs(to - from));
+}
+async function carDraw(cv, s, i, n) {
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#222"; ctx.fillRect(0, 0, CAR_W, CAR_H);
+  if (s.img) {
+    try {
+      const img = await carImg(s.img), sc = Math.max(CAR_W / img.naturalWidth, CAR_H / img.naturalHeight) * (s.zoom || 1);
+      const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+      ctx.drawImage(img, (CAR_W - dw) * s.fx, (CAR_H - dh) * s.fy, dw, dh);
+    } catch {}
+  }
+  const label = (car.label || "").trim();
+  if (s.type === "cover") {
+    ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.fillRect(0, 0, CAR_W, CAR_H);
+    carShade(ctx, 0, 380, 0.4, 0); carShade(ctx, 520, CAR_H, 0, 0.62);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = "#fff";
+    if (s.kicker) { const k = carFit(ctx, s.kicker.toUpperCase(), (z) => `400 ${z}px Anton`, 900, 2, 104, 56); k.l.forEach((l, j) => ctx.fillText(l, CAR_W / 2, 200 + j * k.s * 1.02)); }
+    const t = carFit(ctx, (s.title || "").toUpperCase(), (z) => `400 ${z}px Anton`, 880, 5, 170, 70), lh = t.s * 1.0;
+    const top = 1190 - t.l.length * lh;
+    ctx.lineWidth = Math.max(3, t.s / 42); ctx.strokeStyle = "#fff"; ctx.lineJoin = "round";
+    t.l.forEach((l, j) => ctx.strokeText(l, CAR_W / 2, top + (j + 1) * lh - t.s * 0.08));
+    if (label) carBox(ctx, label, CAR_W / 2, 1212, 62, "500 34px Poppins", 34, "center");
+  } else if (s.type === "item") {
+    carShade(ctx, 820, CAR_H, 0, 0.62);
+    if (label) carBox(ctx, label, 0, 46, 62, "500 34px Poppins", 36);
+    let y = 1135;
+    if (s.heading) {
+      const padL = s.pin ? 124 : 28, h = 112, maxW = 950 - 108 - padL - 30;
+      const f = carFit(ctx, s.heading, (z) => `400 ${z}px Anton`, maxW, 1, 84, 44);
+      ctx.font = `400 ${f.s}px Anton`; const w = Math.min(ctx.measureText(f.l[0] || "").width, maxW) + padL + 30;
+      ctx.fillStyle = "#000"; ctx.fillRect(108, y - 163, w, h);
+      if (s.pin) carPin(ctx, 124, y - 157, 98);
+      ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(f.l[0] || "", 108 + padL, y - 163 + h / 2 + 4);
+    } else y = 1080;
+    if (s.text) {
+      const t = carFit(ctx, s.text, (z) => `300 ${z}px Poppins`, 864, 3, 40, 28);
+      ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      t.l.forEach((l, j) => ctx.fillText(l, 108, y + 4 + j * t.s * 1.02));
+    }
+  } else {
+    ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fillRect(0, 0, CAR_W, CAR_H);
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    const a = carFit(ctx, (s.line1 || "").toUpperCase(), (z) => `400 ${z}px Anton`, 860, 1, 210, 80);
+    const b = carFit(ctx, (s.line2 || "").toUpperCase(), (z) => `400 ${z}px Anton`, 900, 1, 170, 70);
+    let y = 540;
+    if (label) { carBox(ctx, label, CAR_W / 2, y - 130, 62, "500 34px Poppins", 34, "center"); }
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    if (s.line1) { ctx.font = `400 ${a.s}px Anton`; ctx.fillStyle = "#fff"; ctx.fillText(a.l[0], CAR_W / 2, y + a.s * 0.82); y += a.s * 0.9; }
+    if (s.line2) { ctx.font = `400 ${b.s}px Anton`; ctx.lineWidth = Math.max(3, b.s / 42); ctx.strokeStyle = "#fff"; ctx.strokeText(b.l[0], CAR_W / 2, y + b.s * 0.82); y += b.s * 0.95; }
+    y += 40;
+    if (s.link) { carBox(ctx, s.link, CAR_W / 2, y, 72, "500 42px Poppins", 40, "center"); y += 72 + 26; }
+    if (s.note) { ctx.font = "500 32px Poppins"; ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(s.note, CAR_W / 2, y); }
+  }
+  if (car.arrow && i < n - 1) carNext(ctx);
+}
+
+// ---- the page ----
+async function openCarousel(slug) {
+  tab = "articles";
+  app.innerHTML = topBar() + `<main class="wrap c"><div class="panel empty">Making the slides…</div></main>`;
+  try {
+    const { raw } = await api("article", { query: `&slug=${encodeURIComponent(slug)}` });
+    const { data, body } = frontmatter(raw);
+    car = carFromArticle(slug, data, body);
+    await carFonts();
+    renderCarousel();
+  } catch (err) { if (err.message !== "auth") app.querySelector("main").innerHTML = `<div class="panel empty status err">${esc(err.message)}</div>`; }
+}
+
+function renderCarousel(flash = "") {
+  app.innerHTML = topBar(`<button class="b" type="button" data-act="back">${icon("newspaper")}<span>All articles</span></button>`) + `
+  <main class="wrap c car-page">
+    <div class="list-head"><div><span class="label">Instagram carousel</span><h1>${esc(car.title)}</h1></div>
+      <p class="hint" style="max-width:60ch;margin:0">Made from the article: a cover, one slide per section and a last slide that sends people to the full story. Click a slide to change it, drag the big picture to move the photo. Instagram doesn't allow links in posts, so the last slide shows the address and "link in bio".</p>
+      <p class="status ok" id="flash">${esc(flash)}</p></div>
+    <div class="car-grid">
+      <div class="car-strip" id="car-strip"></div>
+      <div class="car-main"><canvas id="car-big" width="${CAR_W}" height="${CAR_H}" aria-label="Selected slide"></canvas>
+        <label class="car-zoom">Zoom <input type="range" id="car-zoom" min="1" max="2.5" step="0.01"></label></div>
+      <div class="car-side panel" id="car-side"></div>
+    </div>
+    <section class="panel car-all">
+      <div class="two"><label for="car-label">Label on the slides <span class="hint">the black tag, like "Tokyo city guide"; empty for none</span><input id="car-label" value="${esc(car.label)}"></label>
+      <label class="switch" style="align-self:end"><input type="checkbox" id="car-arrow" ${car.arrow ? "checked" : ""}> "NEXT" arrow on every slide but the last</label></div>
+      <label for="car-cap">Caption <span class="hint">you can change it again in Scheduled posts</span><textarea id="car-cap" style="min-height:130px">${esc(car.caption)}</textarea></label>
+      <div class="save-bar"><button class="b primary" type="button" id="car-queue">${icon("images")}<span>Add to scheduled posts</span></button>
+        <button class="b" type="button" id="car-dl">${icon("save")}<span>Download the slides</span></button>
+        <button class="b" type="button" id="car-reset">${icon("rotate-ccw")}<span>Start again from the article</span></button>
+        <span class="status" id="st"></span></div>
+    </section>
+    <input type="file" id="car-file" accept="image/*" hidden>
+  </main>`;
+  const $ = (id) => document.getElementById(id);
+  $("car-label").oninput = (e) => { car.label = e.target.value; carRedraw(true); };
+  $("car-arrow").onchange = (e) => { car.arrow = e.target.checked; carRedraw(true); };
+  $("car-cap").oninput = (e) => { car.caption = e.target.value; };
+  $("car-zoom").oninput = (e) => { car.slides[car.sel].zoom = +e.target.value; carRedraw(); };
+  $("car-reset").onclick = () => openCarousel(car.slug);
+  $("car-dl").onclick = carDownload;
+  $("car-queue").onclick = carQueue;
+  $("car-file").onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    const data = await resize(f, 2000); car.photos.push(data); car.slides[car.sel].img = data; car.slides[car.sel].fx = 0.5; car.slides[car.sel].fy = 0.5; carRedraw(); carSide();
+  };
+  // drag the big picture to move the photo inside the slide
+  const big = $("car-big");
+  big.onpointerdown = async (e) => {
+    const s = car.slides[car.sel]; if (!s.img) return;
+    const img = await carImg(s.img).catch(() => null); if (!img) return;
+    const sc = Math.max(CAR_W / img.naturalWidth, CAR_H / img.naturalHeight) * (s.zoom || 1), r = big.getBoundingClientRect(), k = CAR_W / r.width;
+    const ox = CAR_W - img.naturalWidth * sc, oy = CAR_H - img.naturalHeight * sc, start = [e.clientX, e.clientY, s.fx, s.fy];
+    big.setPointerCapture(e.pointerId);
+    big.onpointermove = (m) => {
+      if (ox) s.fx = Math.min(1, Math.max(0, start[2] + ((m.clientX - start[0]) * k) / ox));
+      if (oy) s.fy = Math.min(1, Math.max(0, start[3] + ((m.clientY - start[1]) * k) / oy));
+      carRedraw();
+    };
+    big.onpointerup = () => { big.onpointermove = null; carRedraw(true); };
+  };
+  big.onkeydown = null;
+  carStrip(); carSide(); carRedraw(true);
+}
+let carBusy = 0;
+async function carRedraw(all = false) {
+  const n = car.slides.length, my = ++carBusy;
+  await carDraw(document.getElementById("car-big"), car.slides[car.sel], car.sel, n);
+  if (my !== carBusy && !all) return;
+  const list = all ? car.slides.map((_, i) => i) : [car.sel];
+  for (const i of list) {
+    const th = document.querySelector(`.car-th[data-i="${i}"] canvas`); if (!th) continue;
+    if (i === car.sel) th.getContext("2d").drawImage(document.getElementById("car-big"), 0, 0, th.width, th.height);
+    else { const tmp = Object.assign(document.createElement("canvas"), { width: CAR_W, height: CAR_H }); await carDraw(tmp, car.slides[i], i, n); th.getContext("2d").drawImage(tmp, 0, 0, th.width, th.height); }
+  }
+  const z = document.getElementById("car-zoom"); if (z) z.value = car.slides[car.sel].zoom || 1;
+}
+const CAR_NAMES = { cover: "Cover", item: "Slide", end: "Last slide" };
+function carStrip() {
+  const n = car.slides.length;
+  document.getElementById("car-strip").innerHTML = car.slides.map((s, i) => `<div class="car-th${i === car.sel ? " on" : ""}" data-i="${i}">
+      <button type="button" class="car-pick" data-car="pick" aria-label="Slide ${i + 1}"><canvas width="216" height="270"></canvas></button>
+      <div class="car-th-bar"><span class="label">${i + 1}. ${CAR_NAMES[s.type]}</span><span style="flex:1"></span>
+        ${s.type === "item" ? `<button type="button" class="b sm" data-car="up" ${i <= 1 ? "disabled" : ""} aria-label="Move earlier">${icon("arrow-left")}</button><button type="button" class="b sm" data-car="down" ${i >= n - 2 ? "disabled" : ""} aria-label="Move later">${icon("arrow-right")}</button><button type="button" class="b sm danger" data-car="del" aria-label="Remove slide">${icon("trash-2")}</button>` : ""}</div></div>`).join("")
+    + (n < CAR_MAX ? `<button type="button" class="b car-add" data-car="add">${icon("plus")}<span>Add a slide</span></button>` : `<p class="hint">Instagram allows up to 10 slides.</p>`);
+  document.getElementById("car-strip").onclick = (e) => {
+    const b = e.target.closest("[data-car]"); if (!b) return;
+    const i = +(e.target.closest(".car-th")?.dataset.i ?? -1), a = b.dataset.car;
+    if (a === "pick") car.sel = i;
+    if (a === "up" || a === "down") { const j = a === "up" ? i - 1 : i + 1; [car.slides[i], car.slides[j]] = [car.slides[j], car.slides[i]]; car.sel = j; }
+    if (a === "del") { car.slides.splice(i, 1); car.sel = Math.min(car.sel, car.slides.length - 1); }
+    if (a === "add") { const at = car.slides.length - 1; car.slides.splice(at, 0, { type: "item", img: car.photos[0] || "", fx: 0.5, fy: 0.4, zoom: 1, heading: "", text: "", pin: false }); car.sel = at; }
+    carStrip(); carSide(); carRedraw(true);
+  };
+}
+function carSide() {
+  const s = car.slides[car.sel], f = (k, label, long = false, hint = "") => long
+    ? `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ""}<textarea data-k="${k}" style="min-height:110px">${esc(s[k] || "")}</textarea></label>`
+    : `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ""}<input data-k="${k}" value="${esc(s[k] || "")}"></label>`;
+  document.getElementById("car-side").innerHTML = `<span class="label">${car.sel + 1}. ${CAR_NAMES[s.type]}</span>
+    ${s.type === "cover" ? f("kicker", "Small headline", false, "on top; empty for none") + f("title", "Big headline", true, "drawn in outline") : ""}
+    ${s.type === "item" ? f("heading", "Heading", false, "in the black box") + `<label class="switch"><input type="checkbox" data-k="pin" ${s.pin ? "checked" : ""}> Map pin before the heading</label>` + f("text", "Text", true, "up to 3 lines on the slide; longer text gets smaller, then cut") : ""}
+    ${s.type === "end" ? f("line1", "First line") + f("line2", "Second line", false, "drawn in outline") + f("link", "Address", false, "Instagram can't make it clickable") + f("note", "Small text under it") : ""}
+    <span class="label" style="margin-top:6px">Photo</span>
+    <div class="car-photos">${car.photos.map((p) => `<button type="button" class="car-ph${p === s.img ? " on" : ""}" data-src="${esc(p)}" aria-label="Use this photo"><img src="${esc(p.startsWith("data:") ? p : shown(p))}" alt="" loading="lazy"></button>`).join("")}
+      <button type="button" class="car-ph car-up" id="car-upl" aria-label="Upload another photo">${icon("image-plus")}</button></div>`;
+  const side = document.getElementById("car-side");
+  side.oninput = (e) => { const k = e.target.dataset.k; if (!k) return; s[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value; carRedraw(); };
+  side.onchange = (e) => { if (e.target.dataset.k) carRedraw(true); };
+  side.onclick = (e) => {
+    if (e.target.closest("#car-upl")) return document.getElementById("car-file").click();
+    const b = e.target.closest(".car-ph[data-src]"); if (!b) return;
+    s.img = b.dataset.src; s.fx = 0.5; s.fy = 0.4; s.zoom = 1; carSide(); carRedraw();
+  };
+}
+async function carRender(i) {
+  const c = Object.assign(document.createElement("canvas"), { width: CAR_W, height: CAR_H });
+  await carDraw(c, car.slides[i], i, car.slides.length);
+  return c.toDataURL("image/jpeg", 0.92);
+}
+async function carDownload() {
+  status("Preparing the slides…");
+  for (let i = 0; i < car.slides.length; i++) {
+    const a = Object.assign(document.createElement("a"), { href: await carRender(i), download: `${car.slug}-${String(i + 1).padStart(2, "0")}.jpg` });
+    document.body.append(a); a.click(); a.remove();
+    await new Promise((r) => setTimeout(r, 350)); // browsers allow several downloads when they don't all start at once
+  }
+  status(`${car.slides.length} slides downloaded.`, "ok");
+}
+async function carQueue() {
+  if (car.slides.length < 2) return status("A carousel needs at least 2 slides.", "err");
+  const btn = document.getElementById("car-queue"); btn.disabled = true;
+  try {
+    status("Opening the queue…");
+    const d = await api("igQueue");
+    igq = { queue: d.queue, schedule: d.schedule, history: d.history, logos: d.logos || [], files: new Map(), dirty: false };
+    const post = { id: rid(12), images: [], caption: car.caption, custom: false, at: "", corner: "", status: "queued", created: new Date().toISOString(), from: car.slug };
+    for (let i = 0; i < car.slides.length; i++) {
+      status(`Preparing slide ${i + 1} of ${car.slides.length}…`);
+      const orig = await igUpload(await carRender(i), `${post.id}-${rid(6)}-o.jpg`);
+      const ph = { orig, file: "", logo: false, frame: false };
+      await igRefresh(post, ph);
+      post.images.push(ph);
+    }
+    igq.queue.push(post);
+    status("Saving…");
+    const r = await api("saveIgQueue", { method: "POST", body: qPayload() });
+    igq.files.clear();
+    renderQueue(`Carousel added (${post.images.length} slides). It goes out at the next free time; check the caption or give it its own time below.${r.photosAdded && !r.published ? " Press Publish so the slides reach the site." : ""}`);
+  } catch (err) { btn.disabled = false; if (err.message !== "auth") status(err.message, "err"); }
 }
 
 // ---------- embed an Instagram post ----------
@@ -2808,6 +3148,7 @@ app.addEventListener("click", async (e) => {
   if (act === "back") renderList();
   if (act === "edit") openEditor(slug);
   if (act === "edit-he") editTranslation(slug, "he", () => renderList());
+  if (act === "carousel") openCarousel(slug);
   if (act === "ask-delete") {
     row.querySelector(".row-actions").innerHTML = `<span class="confirm">Delete this article and its photos? <button class="b danger" type="button" data-act="delete">${icon("trash-2")}Delete</button><button class="b" type="button" data-act="cancel">Cancel</button></span>`;
   }
