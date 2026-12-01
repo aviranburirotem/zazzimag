@@ -262,8 +262,9 @@ function ticker() {
 function home() {
   // The home page in sections:
   //  1. the newest article (big, 2×2, left) · the newest Instagram post, the newest issue and 2 more posts (right)
-  //  2. carousels that move on their own: more articles + "More articles" (left) · more Instagram posts (right)
-  //  3. more issues
+  //  2. a carousel that moves on its own: more articles + "More articles" (full width)
+  //  3. the same for more Instagram posts
+  //  4. more issues
   // Pinned items come first in their kind. Instagram slots are filled in by site.js, in page order.
   const feed = on("show.feed");
   const arts = stories.filter((s) => s.kind !== "issue"), iss = stories.filter((s) => s.kind === "issue");
@@ -288,8 +289,9 @@ function home() {
   for (let i = 0; i < 10; i++) { const t = nextArt(); if (t) left.push(t); }
   if (feed) for (let i = 0; i < 9; i++) right.push(igSlot());
   const more = `<a class="btn alt more-btn" href="${H("/articles/")}">${tx("home.moreArticles")} ${icon("arrow-right")}</a>`;
-  const halves = [left.length ? car(tx("home.secStories"), left, "", more) : "", right.length ? car(tx("home.secInstagram"), right, igLink) : ""].filter(Boolean);
-  if (halves.length) sections.push(`<section class="wrap home-sec sec-car${halves.length === 1 ? " solo" : ""}">${halves.join("")}</section>`);
+  // one under the other, full width: stories, then Instagram
+  if (left.length) sections.push(`<section class="wrap home-sec sec-car solo sec-stories">${car(tx("home.secStories"), left, "", more)}</section>`);
+  if (right.length) sections.push(`<section class="wrap home-sec sec-car solo sec-feed">${car(tx("home.secInstagram"), right, igLink)}</section>`);
 
   const moreIssues = iss.slice(1, 5);
   if (moreIssues.length) sections.push(`<section class="wrap home-sec sec-issues"><div class="section-h"><h2${EN()}>${tx("home.secIssues")}</h2></div><div class="row4">${moreIssues.map((x) => artTile(x)).join("")}</div></section>`);
