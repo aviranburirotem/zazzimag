@@ -237,6 +237,11 @@
   .car-st-row input[type=range]{width:160px}
   .car-st-row output{min-width:44px;font-variant-numeric:tabular-nums}
   .car-st-row input[type=color]{width:44px;height:34px;padding:2px;border-radius:4px}
+  .car-signs{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+  .car-sign{display:grid;gap:4px;justify-items:center;padding:4px;border:2px solid transparent;border-radius:6px;background:none;cursor:pointer;font:500 11px/1.2 Archivo,system-ui,sans-serif;color:var(--fg)}
+  .car-sign canvas{width:120px;height:60px;border-radius:4px;display:block}
+  .car-sign.on{border-color:var(--fg)}
+  .car-sign-row{align-items:flex-start}
   .car-all{display:grid;gap:14px;max-width:1100px}
   @media (max-width:1100px){.car-grid{grid-template-columns:1fr}.car-strip{grid-auto-flow:column;grid-auto-columns:160px;max-height:none;overflow-x:auto}.car-main{position:static}}
   .pill.draft{background:#fff4e0;border-color:#f3d9a6;color:#8a5a00}
@@ -943,7 +948,7 @@ let car = null;
 const carImgs = new Map();
 const carImg = async (src) => { if (!carImgs.has(src)) carImgs.set(src, await loadImg(src)); return carImgs.get(src); };
 // Style of the slides (fonts, sizes, colours): the same for every slide, remembered in this browser
-const CAR_STYLE0 = { head: "Anton", text: "Poppins", label: "Poppins", headSize: 100, textSize: 100, labelSize: 100, headColor: "#ffffff", textColor: "#ffffff", boxColor: "#000000", boxText: "#ffffff" };
+const CAR_STYLE0 = { next: "next", nextPos: "br", logo: "none", head: "Anton", text: "Poppins", label: "Poppins", headSize: 100, textSize: 100, labelSize: 100, headColor: "#ffffff", textColor: "#ffffff", boxColor: "#000000", boxText: "#ffffff" };
 let carSt = (() => { try { return { ...CAR_STYLE0, ...JSON.parse(localStorage.getItem("zz-car-style") || "{}") }; } catch { return { ...CAR_STYLE0 }; } })();
 const carKeep = () => { try { localStorage.setItem("zz-car-style", JSON.stringify(carSt)); } catch {} };
 const CAR_FONTS = ["Anton", "Bebas Neue", "Oswald", "Poppins", ...FREE_FONTS.map((f) => f.name).filter((n) => !["Anton", "Bebas Neue", "Oswald"].includes(n))];
@@ -997,10 +1002,10 @@ function carFromArticle(slug, data, body) {
   const spare = () => photos.find((p) => p !== data.cover && !used.has(p) && (used.add(p), true));
   let slides;
   if (items.length) {
-    slides = items.slice(0, CAR_MAX - 2).map((s) => ({ type: "item", img: s.imgs[0]?.src || spare() || data.cover, fx: 0.5, fy: 0.35, zoom: 1, heading: s.heading, text: shortText(s.text), pin: /^\d+\s*[.)]/.test(s.heading) }));
+    slides = items.slice(0, CAR_MAX - 2).map((s) => ({ type: "item", img: s.imgs[0]?.src || spare() || data.cover, fx: 0.5, fy: 0.35, zoom: 1, heading: s.heading, text: shortText(s.text), icon: /^\d+\s*[.)]/.test(s.heading) ? "pin" : "" }));
   } else { // no headings: one slide per photo in the text, with its caption
     const ph = parsed.flatMap((s) => s.imgs).filter((i, k, a) => a.findIndex((x) => x.src === i.src) === k);
-    slides = ph.slice(0, CAR_MAX - 2).map((i) => ({ type: "item", img: i.src, fx: 0.5, fy: 0.35, zoom: 1, heading: "", text: shortText(i.cap), pin: false }));
+    slides = ph.slice(0, CAR_MAX - 2).map((i) => ({ type: "item", img: i.src, fx: 0.5, fy: 0.35, zoom: 1, heading: "", text: shortText(i.cap), icon: "" }));
   }
   const [cx, cy] = carPos(data.coverPosition);
   const t = String(data.title || ""), ci = t.indexOf(":");
@@ -1043,12 +1048,66 @@ function carPin(ctx, x, y, s) { // map pin, white, about s tall
   ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.arc(50, 34, 11, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
-function carNext(ctx) {
-  const y = 1243, h = 58, x = 846;
-  ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.roundRect(x, y, CAR_W - x + 40, h, 29); ctx.fill();
-  ctx.fillStyle = carSt.boxText; ctx.font = "800 44px Poppins"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText("NEXT", x + 26, y + h / 2 + 3);
-  ctx.strokeStyle = carSt.boxText; ctx.lineWidth = 7; ctx.lineJoin = "miter"; ctx.lineCap = "butt";
-  for (const dx of [0, 20]) { ctx.beginPath(); ctx.moveTo(x + 178 + dx, y + 13); ctx.lineTo(x + 196 + dx, y + h / 2); ctx.lineTo(x + 178 + dx, y + h - 13); ctx.stroke(); }
+// small icons for the heading box, drawn in the box's text colour inside a square of side s
+const CAR_ICONS = [["pin", "Map pin"], ["heart", "Heart"], ["star", "Star"], ["bag", "Shopping bag"], ["camera", "Camera"], ["arrow", "Arrow"], ["", "None"]];
+function carIcon(ctx, kind, x, y, s) {
+  if (kind === "pin") return carPin(ctx, x, y, s);
+  ctx.save(); ctx.translate(x, y); ctx.scale(s / 100, s / 100);
+  ctx.fillStyle = carSt.boxText; ctx.strokeStyle = carSt.boxText; ctx.lineWidth = 9; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.beginPath();
+  if (kind === "heart") { ctx.moveTo(50, 88); ctx.bezierCurveTo(10, 60, 4, 38, 18, 22); ctx.bezierCurveTo(30, 9, 46, 14, 50, 28); ctx.bezierCurveTo(54, 14, 70, 9, 82, 22); ctx.bezierCurveTo(96, 38, 90, 60, 50, 88); ctx.fill(); }
+  if (kind === "star") { for (let k = 0; k < 10; k++) { const r = k % 2 ? 19 : 44, a = -Math.PI / 2 + (k * Math.PI) / 5; ctx.lineTo(50 + r * Math.cos(a), 54 + r * Math.sin(a)); } ctx.closePath(); ctx.fill(); }
+  if (kind === "bag") { ctx.roundRect(16, 36, 68, 54, 6); ctx.fill(); ctx.beginPath(); ctx.arc(50, 36, 16, Math.PI, 0); ctx.stroke(); }
+  if (kind === "camera") { ctx.roundRect(8, 30, 84, 58, 10); ctx.fill(); ctx.fillRect(32, 20, 30, 14); ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.arc(50, 59, 18, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = carSt.boxText; ctx.beginPath(); ctx.arc(50, 59, 10, 0, Math.PI * 2); ctx.fill(); }
+  if (kind === "arrow") { ctx.lineWidth = 12; ctx.moveTo(14, 55); ctx.lineTo(84, 55); ctx.moveTo(58, 28); ctx.lineTo(86, 55); ctx.lineTo(58, 82); ctx.stroke(); }
+  ctx.restore();
+}
+
+// "swipe for more" signs: each knows its size and draws itself with its top-left corner at x, y
+// (pills at the right edge run off the slide, like a tab). i = this slide, n = number of slides
+const chev = (ctx, x, y, h, gap, count, w = 7) => { ctx.lineWidth = w; ctx.lineJoin = "miter"; ctx.lineCap = "butt"; for (let k = 0; k < count; k++) { ctx.beginPath(); ctx.moveTo(x + k * gap, y); ctx.lineTo(x + k * gap + h * 0.55, y + h / 2); ctx.lineTo(x + k * gap, y + h); ctx.stroke(); } };
+const shadowOn = (ctx) => { ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 2; };
+const CAR_SIGNS = {
+  next: { name: "NEXT »", w: 234, h: 58, pill: true, draw(ctx, x, y, w, h, edge) {
+    ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.roundRect(x, y, w + (edge ? 40 : 0), h, 29); ctx.fill();
+    ctx.fillStyle = carSt.boxText; ctx.font = "800 44px Poppins"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText("NEXT", x + 26, y + h / 2 + 3);
+    ctx.strokeStyle = carSt.boxText; chev(ctx, x + 178, y + 13, h - 26, 20, 2); } },
+  swipe: { name: "SWIPE →", w: 280, h: 58, pill: true, draw(ctx, x, y, w, h, edge) {
+    ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.roundRect(x, y, w + (edge ? 40 : 0), h, 29); ctx.fill();
+    ctx.fillStyle = carSt.boxText; ctx.font = "800 40px Poppins"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText("SWIPE", x + 26, y + h / 2 + 3);
+    ctx.strokeStyle = carSt.boxText; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x + 178, y + h / 2); ctx.lineTo(x + 250, y + h / 2); ctx.moveTo(x + 234, y + 16); ctx.lineTo(x + 252, y + h / 2); ctx.lineTo(x + 234, y + h - 16); ctx.stroke(); } },
+  circle: { name: "Round button", w: 104, h: 104, draw(ctx, x, y, w, h) {
+    ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, w / 2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = carSt.boxText; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(x + 30, y + h / 2); ctx.lineTo(x + 72, y + h / 2); ctx.moveTo(x + 54, y + 32); ctx.lineTo(x + 74, y + h / 2); ctx.lineTo(x + 54, y + h - 32); ctx.stroke(); } },
+  outline: { name: "Outline circle", w: 104, h: 104, draw(ctx, x, y, w, h) {
+    ctx.save(); shadowOn(ctx); ctx.strokeStyle = carSt.headColor; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, w / 2 - 3, 0, Math.PI * 2); ctx.stroke();
+    chev(ctx, x + 44, y + 32, 40, 0, 1, 6); ctx.restore(); } },
+  chevrons: { name: "»»»", w: 150, h: 74, draw(ctx, x, y, w, h) {
+    ctx.save(); shadowOn(ctx); ctx.strokeStyle = carSt.headColor; chev(ctx, x + 10, y + 4, h - 8, 42, 3, 9); ctx.restore(); } },
+  line: { name: "Swipe ⟶", w: 300, h: 70, draw(ctx, x, y, w, h) {
+    ctx.save(); shadowOn(ctx); ctx.fillStyle = ctx.strokeStyle = carSt.headColor; ctx.font = cL(34); ctx.textBaseline = "alphabetic"; ctx.textAlign = "left"; ctx.fillText("Swipe", x, y + 28);
+    ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x, y + 52); ctx.lineTo(x + w - 4, y + 52); ctx.moveTo(x + w - 22, y + 40); ctx.lineTo(x + w - 4, y + 52); ctx.lineTo(x + w - 22, y + 64); ctx.stroke(); ctx.restore(); } },
+  count: { name: "2 / 6 →", w: 210, h: 58, pill: true, draw(ctx, x, y, w, h, edge, i, n) {
+    ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.roundRect(x, y, w + (edge ? 40 : 0), h, 29); ctx.fill();
+    ctx.fillStyle = carSt.boxText; ctx.font = "800 36px Poppins"; ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillText(`${i + 1} / ${n}`, x + 26, y + h / 2 + 3);
+    ctx.strokeStyle = carSt.boxText; chev(ctx, x + 160, y + 16, h - 32, 0, 1, 6); } },
+  dots: { name: "Dots", w: 0, h: 22, draw(ctx, x, y, w, h, edge, i, n) {
+    ctx.save(); shadowOn(ctx);
+    for (let k = 0; k < n; k++) { ctx.beginPath(); ctx.arc(x + 11 + k * 34, y + 11, k === i ? 11 : 8, 0, Math.PI * 2); ctx.fillStyle = k === i ? carSt.headColor : "rgba(255,255,255,.55)"; ctx.fill(); }
+    ctx.restore(); } },
+  tab: { name: "Side tab", w: 70, h: 170, draw(ctx, x, y, w, h) {
+    ctx.fillStyle = carSt.boxColor; ctx.beginPath(); ctx.roundRect(x, y, w + 30, h, 16); ctx.fill();
+    ctx.strokeStyle = carSt.boxText; chev(ctx, x + 22, y + h / 2 - 22, 44, 0, 1, 7); } },
+  none: { name: "None", w: 0, h: 0, draw() {} },
+};
+const CAR_NEXT_POS = [["br", "Bottom right"], ["bc", "Bottom center"], ["mr", "Middle right"], ["tr", "Top right"]];
+function carNext(ctx, i, n, kind = carSt.next, pos = carSt.nextPos) {
+  const sg = CAR_SIGNS[kind] || CAR_SIGNS.next; if (kind === "none") return;
+  const w = kind === "dots" ? n * 34 - 12 : sg.w, h = sg.h;
+  const edge = (sg.pill || kind === "tab") && pos !== "bc";
+  const x = pos === "bc" ? (CAR_W - w) / 2 : edge ? CAR_W - w : CAR_W - w - 44;
+  const y = pos === "mr" ? (CAR_H - h) / 2 : pos === "tr" ? 46 : CAR_H - 49 - h;
+  sg.draw(ctx, x, y, w, h, edge, i, n);
 }
 function carShade(ctx, from, to, a0, a1) {
   const g = ctx.createLinearGradient(0, from, 0, to); g.addColorStop(0, `rgba(0,0,0,${a0})`); g.addColorStop(1, `rgba(0,0,0,${a1})`);
@@ -1080,11 +1139,11 @@ async function carDraw(cv, s, i, n) {
     if (label) carBox(ctx, label, 0, 46, 62 * kL(), cL(34 * kL()), 36 * kL());
     let y = 1135;
     if (s.heading) {
-      const h = Math.round(112 * Math.min(1.4, Math.max(0.6, kH()))), top = y - 51 - h, padL = s.pin ? 16 + h * 0.96 : 28, maxW = 950 - 108 - padL - 30;
+      const h = Math.round(112 * Math.min(1.4, Math.max(0.6, kH()))), top = y - 51 - h, padL = s.icon ? 16 + h * 0.96 : 28, maxW = 950 - 108 - padL - 30;
       const f = carFit(ctx, s.heading, cH, maxW, 1, 84 * kH(), 30);
       ctx.font = cH(f.s); const w = Math.min(ctx.measureText(f.l[0] || "").width, maxW) + padL + 30;
       ctx.fillStyle = carSt.boxColor; ctx.fillRect(108, top, w, h);
-      if (s.pin) carPin(ctx, 124, top + 6, h - 14);
+      if (s.icon) carIcon(ctx, s.icon, 124, top + 6, h - 14);
       ctx.fillStyle = carSt.boxText; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(f.l[0] || "", 108 + padL, top + h / 2 + 4);
     } else y = 1080;
     if (s.text) {
@@ -1106,7 +1165,11 @@ async function carDraw(cv, s, i, n) {
     if (s.link) { carBox(ctx, s.link, CAR_W / 2, y, 72 * kL(), cL(42 * kL()), 40 * kL(), "center"); y += 72 * kL() + 26; }
     if (s.note) { ctx.font = cL(32 * kL()); ctx.fillStyle = carSt.textColor; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText(s.note, CAR_W / 2, y); }
   }
-  if (car.arrow && i < n - 1) carNext(ctx);
+  if (carSt.logo !== "none") { // the Zazzi heart, stamped in a corner
+    try { const L = await carImg("/assets/logo.png"), lw = 132, lh = lw * (L.naturalHeight / L.naturalWidth), m = 40;
+      ctx.drawImage(L, carSt.logo.includes("l") ? m : CAR_W - lw - m, carSt.logo.includes("t") ? (s.type === "item" && label && carSt.logo.includes("l") ? 130 : m) : CAR_H - lh - m - (carSt.logo.includes("r") && carSt.next !== "none" && i < n - 1 && carSt.nextPos === "br" ? 90 : 0), lw, lh); } catch {}
+  }
+  if (i < n - 1) carNext(ctx, i, n);
 }
 
 // ---- the page ----
@@ -1136,12 +1199,15 @@ function renderCarousel(flash = "") {
     </div>
     <section class="panel car-all">
       <div class="two"><label for="car-label">Label on the slides <span class="hint">the black tag, like "Tokyo city guide"; empty for none</span><input id="car-label" value="${esc(car.label)}"></label>
-      <label class="switch" style="align-self:end"><input type="checkbox" id="car-arrow" ${car.arrow ? "checked" : ""}> "NEXT" arrow on every slide but the last</label></div>
+      <span></span></div>
       <fieldset class="car-style"><legend>Style <span class="hint">for all slides; remembered for your next carousel</span></legend>
         <div class="car-st-row"><span class="label">Headlines</span><select data-st="head">${CAR_FONTS.map((n) => `<option ${n === carSt.head ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><input type="range" min="50" max="160" step="5" data-st="headSize" value="${carSt.headSize}" aria-label="Headline size"><output>${carSt.headSize}%</output><input type="color" data-st="headColor" value="${carSt.headColor}" aria-label="Headline colour"></div>
         <div class="car-st-row"><span class="label">Text</span><select data-st="text">${CAR_FONTS.map((n) => `<option ${n === carSt.text ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><input type="range" min="50" max="160" step="5" data-st="textSize" value="${carSt.textSize}" aria-label="Text size"><output>${carSt.textSize}%</output><input type="color" data-st="textColor" value="${carSt.textColor}" aria-label="Text colour"></div>
         <div class="car-st-row"><span class="label">Boxes & labels</span><select data-st="label">${CAR_FONTS.map((n) => `<option ${n === carSt.label ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><input type="range" min="50" max="160" step="5" data-st="labelSize" value="${carSt.labelSize}" aria-label="Label size"><output>${carSt.labelSize}%</output><input type="color" data-st="boxText" value="${carSt.boxText}" aria-label="Text colour in the boxes" title="Text in the boxes"></div>
-        <div class="car-st-row"><span class="label">Box colour</span><input type="color" data-st="boxColor" value="${carSt.boxColor}" aria-label="Box colour"><span class="hint">the label, heading boxes, address and NEXT arrow</span><span style="flex:1"></span><button type="button" class="b sm" id="car-st-reset">${icon("rotate-ccw")}<span>Original style</span></button></div>
+        <div class="car-st-row car-sign-row"><span class="label">Next sign</span><div class="car-signs" role="radiogroup" aria-label="Sign that tells people to swipe">${Object.entries(CAR_SIGNS).map(([k, g]) => `<button type="button" class="car-sign${k === carSt.next ? " on" : ""}" data-sign="${k}" role="radio" aria-checked="${k === carSt.next}" title="${esc(g.name)}"><canvas width="300" height="150"></canvas><span>${esc(g.name)}</span></button>`).join("")}</div></div>
+        <div class="car-st-row"><span class="label">Sign position</span><select data-st="nextPos">${CAR_NEXT_POS.map(([k, n]) => `<option value="${k}" ${k === carSt.nextPos ? "selected" : ""}>${n}</option>`).join("")}</select><span class="hint">on every slide but the last</span>
+          <span class="label" style="min-width:0;margin-left:16px">Zazzi heart</span><select data-st="logo">${[["none", "None"], ["tr", "Top right"], ["tl", "Top left"], ["br", "Bottom right"], ["bl", "Bottom left"]].map(([k, n]) => `<option value="${k}" ${k === carSt.logo ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+        <div class="car-st-row"><span class="label">Box colour</span><input type="color" data-st="boxColor" value="${carSt.boxColor}" aria-label="Box colour"><span class="hint">the label, heading boxes, address and the next sign</span><span style="flex:1"></span><button type="button" class="b sm" id="car-st-reset">${icon("rotate-ccw")}<span>Original style</span></button></div>
       </fieldset>
       <label for="car-cap">Caption <span class="hint">you can change it again in Scheduled posts</span><textarea id="car-cap" style="min-height:130px">${esc(car.caption)}</textarea></label>
       <div class="save-bar"><button class="b primary" type="button" id="car-queue">${icon("images")}<span>Add to scheduled posts</span></button>
@@ -1153,7 +1219,6 @@ function renderCarousel(flash = "") {
   </main>`;
   const $ = (id) => document.getElementById(id);
   $("car-label").oninput = (e) => { car.label = e.target.value; carRedraw(true); };
-  $("car-arrow").onchange = (e) => { car.arrow = e.target.checked; carRedraw(true); };
   $("car-cap").oninput = (e) => { car.caption = e.target.value; };
   const stBox = document.querySelector(".car-style");
   stBox.oninput = stBox.onchange = async (e) => {
@@ -1161,8 +1226,16 @@ function renderCarousel(flash = "") {
     carSt[k] = e.target.type === "range" ? +e.target.value : e.target.value; carKeep();
     if (e.target.type === "range") e.target.nextElementSibling.textContent = `${carSt[k]}%`;
     if (e.target.tagName === "SELECT") { status("Loading the font…"); await carFonts(); status(""); }
+    if (e.target.type === "color" || e.target.tagName === "SELECT") carSignThumbs();
     if (e.type === "change" || e.target.type !== "range") carRedraw(true); else carRedraw();
   };
+  document.querySelector(".car-signs").onclick = (e) => {
+    const b = e.target.closest("[data-sign]"); if (!b) return;
+    carSt.next = b.dataset.sign; carKeep();
+    document.querySelectorAll(".car-sign").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+    carRedraw(true);
+  };
+  carSignThumbs();
   $("car-st-reset").onclick = async () => { carSt = { ...CAR_STYLE0 }; carKeep(); await carFonts(); renderCarousel(); };
   $("car-zoom").oninput = (e) => { car.slides[car.sel].zoom = +e.target.value; carRedraw(); };
   $("car-reset").onclick = () => openCarousel(car.slug);
@@ -1189,6 +1262,16 @@ function renderCarousel(flash = "") {
   };
   big.onkeydown = null;
   carStrip(); carSide(); carRedraw(true);
+}
+// the sign bank's small pictures, on a grey "photo"
+function carSignThumbs() {
+  document.querySelectorAll(".car-sign").forEach((b) => {
+    const c = b.querySelector("canvas"), ctx = c.getContext("2d"), g = CAR_SIGNS[b.dataset.sign];
+    const bg = ctx.createLinearGradient(0, 0, 300, 150); bg.addColorStop(0, "#8d8a84"); bg.addColorStop(1, "#5c5953"); ctx.fillStyle = bg; ctx.fillRect(0, 0, 300, 150);
+    if (b.dataset.sign === "none") { ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(110, 40); ctx.lineTo(190, 110); ctx.stroke(); return; }
+    const w = b.dataset.sign === "dots" ? 4 * 34 - 12 : g.w, k = Math.min(1, 250 / w, 120 / g.h);
+    ctx.save(); ctx.translate(150 - (w * k) / 2, 75 - (g.h * k) / 2); ctx.scale(k, k); g.draw(ctx, 0, 0, w, g.h, false, 1, 4); ctx.restore();
+  });
 }
 let carBusy = 0;
 async function carRedraw(all = false) {
@@ -1217,7 +1300,7 @@ function carStrip() {
     if (a === "pick") car.sel = i;
     if (a === "up" || a === "down") { const j = a === "up" ? i - 1 : i + 1; [car.slides[i], car.slides[j]] = [car.slides[j], car.slides[i]]; car.sel = j; }
     if (a === "del") { car.slides.splice(i, 1); car.sel = Math.min(car.sel, car.slides.length - 1); }
-    if (a === "add") { const at = car.slides.length - 1; car.slides.splice(at, 0, { type: "item", img: car.photos[0] || "", fx: 0.5, fy: 0.4, zoom: 1, heading: "", text: "", pin: false }); car.sel = at; }
+    if (a === "add") { const at = car.slides.length - 1; car.slides.splice(at, 0, { type: "item", img: car.photos[0] || "", fx: 0.5, fy: 0.4, zoom: 1, heading: "", text: "", icon: "" }); car.sel = at; }
     carStrip(); carSide(); carRedraw(true);
   };
 }
@@ -1227,7 +1310,7 @@ function carSide() {
     : `<label>${label}${hint ? ` <span class="hint">${hint}</span>` : ""}<input data-k="${k}" value="${esc(s[k] || "")}"></label>`;
   document.getElementById("car-side").innerHTML = `<span class="label">${car.sel + 1}. ${CAR_NAMES[s.type]}</span>
     ${s.type === "cover" ? f("kicker", "Small headline", false, "on top; empty for none") + f("title", "Big headline", true, "drawn in outline") : ""}
-    ${s.type === "item" ? f("heading", "Heading", false, "in the black box") + `<label class="switch"><input type="checkbox" data-k="pin" ${s.pin ? "checked" : ""}> Map pin before the heading</label>` + f("text", "Text", true, "up to 3 lines on the slide; longer text gets smaller, then cut") : ""}
+    ${s.type === "item" ? f("heading", "Heading", false, "in the box") + `<label>Icon before the heading<select data-k="icon">${CAR_ICONS.map(([k, n]) => `<option value="${k}" ${k === (s.icon || "") ? "selected" : ""}>${n}</option>`).join("")}</select></label>` + f("text", "Text", true, "up to 3 lines on the slide; longer text gets smaller, then cut") : ""}
     ${s.type === "end" ? f("line1", "First line") + f("line2", "Second line", false, "drawn in outline") + f("link", "Address", false, "Instagram can't make it clickable") + f("note", "Small text under it") : ""}
     <span class="label" style="margin-top:6px">Photo</span>
     <div class="car-photos">${car.photos.map((p) => `<button type="button" class="car-ph${p === s.img ? " on" : ""}" data-src="${esc(p)}" aria-label="Use this photo"><img src="${esc(p.startsWith("data:") ? p : shown(p))}" alt="" loading="lazy"></button>`).join("")}
