@@ -2323,8 +2323,10 @@ function drawPosts() {
         <label>Logo position <select data-q="corner"><option value="">Default</option>${CORNERS.map(([k, n]) => `<option value="${k}" ${it.corner === k ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       </div>
       <div class="q-row q-actions">
+        <button type="button" class="b sm" data-act="q-top" title="Move to first in the queue" ${i === 0 ? "disabled" : ""}>${icon("chevrons-up")}<span>Top</span></button>
         <button type="button" class="b sm" data-act="q-up" aria-label="Move post up" ${i === 0 ? "disabled" : ""}>${icon("chevron-up")}</button>
         <button type="button" class="b sm" data-act="q-down" aria-label="Move post down" ${i === igq.queue.length - 1 ? "disabled" : ""}>${icon("chevron-down")}</button>
+        <button type="button" class="b sm" data-act="q-bottom" title="Move to last in the queue" ${i === igq.queue.length - 1 ? "disabled" : ""}>${icon("chevrons-down")}<span>Last</span></button>
         <span style="flex:1"></span>
         <span class="q-now-w"><button type="button" class="b sm" data-act="q-now">${icon("send")}<span>Post now</span></button></span>
         <button type="button" class="b sm danger" data-act="q-del">${icon("trash-2")}<span>Remove</span></button>
@@ -2410,6 +2412,12 @@ async function qClick(act, e) {
   const card = e.target.closest(".q-post"), i = card ? +card.dataset.i : -1, it = igq?.queue[i];
   const k = e.target.closest(".q-ph") ? +e.target.closest(".q-ph").dataset.k : -1;
   if (act === "q-add-single" || act === "q-add-carousel") { qMode = act === "q-add-carousel" ? "carousel" : "single"; document.getElementById("q-file").click(); }
+  if (act === "q-top" || act === "q-bottom") {
+    const [p] = igq.queue.splice(i, 1);
+    if (act === "q-top") igq.queue.unshift(p); else igq.queue.push(p);
+    qDirty(act === "q-top" ? "Moved to first in the queue." : "Moved to last in the queue."); drawPosts();
+    document.querySelector(`.q-post[data-i="${act === "q-top" ? 0 : igq.queue.length - 1}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
   if (act === "q-up" || act === "q-down") { const j = act === "q-up" ? i - 1 : i + 1; [igq.queue[i], igq.queue[j]] = [igq.queue[j], igq.queue[i]]; qDirty(); drawPosts(); }
   if (act === "q-left" || act === "q-right") { const j = act === "q-left" ? k - 1 : k + 1; [it.images[k], it.images[j]] = [it.images[j], it.images[k]]; qDirty(); drawPosts(); }
   if (act === "q-del-photo") { it.images.splice(k, 1); qDirty(); drawPosts(); }
