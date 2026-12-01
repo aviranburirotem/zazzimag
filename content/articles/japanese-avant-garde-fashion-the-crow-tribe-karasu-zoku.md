@@ -2,7 +2,7 @@
 title: Japanese Avant-Garde Fashion: The Crow Tribe (Karasu-zoku)
 dek: An introduction to Karasu-zoku, the Japanese fashion subculture known as the Crow Tribe, where all-black dressing became a bold expression of avant-garde style
 date: 2026-10-31
-category: [Trends, History, Guide]
+category: [Trends, History]
 cover: /images/articles/japanese-avant-garde-fashion-the-crow-tribe-karasu-zoku/cover-shibuya-2-61.jpg
 color: ff3d8b
 colorManual: true
