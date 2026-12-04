@@ -17,6 +17,7 @@ import { fetchPosts } from "./instagram.js";
 import { alert, sendEmail, AK } from "../lib/alerts.js";
 import { healthCheck } from "../lib/health.js";
 import { AN, connectVercel, archiveVercel, readVercel, checkGA, readGA } from "../lib/analytics.js";
+import { DAILY, dailyReport, reportEmail, sendDailyReport } from "../lib/daily-report.js";
 import { MODE as LIVE_MODE } from "../lib/site-config.js";
 
 const REPO = process.env.GITHUB_REPO || "aviranburirotem/zazzimag";
@@ -519,6 +520,27 @@ export default async function handler(req, res) {
       const from = ok(req.query.from) ? req.query.from : "2025-01-01", to = ok(req.query.to) ? req.query.to : new Date().toISOString().slice(0, 10);
       const [vercel, ga] = await Promise.all([readVercel(from, to), readGA(from, to).then((g) => g, (err) => ({ error: err.message }))]);
       return res.json({ from, to, vercel, ga });
+    }
+
+    // ---- the morning summary email (lib/daily-report.js) ----
+    if (action === "anDaily") {
+      const [cfg, alerts, key] = await Promise.all([getJSON(DAILY, {}), getJSON(AK.cfg, {}), getJSON(AK.key, "")]);
+      return res.json({ on: Boolean(cfg.on), to: cfg.to || "", alertsTo: alerts.to || "", hasKey: Boolean(key) });
+    }
+    if (action === "anDailySave" && req.method === "POST") {
+      const to = String(body.to || "").trim();
+      if (to && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return fail(400, "That email address doesn't look right.");
+      await setJSON(DAILY, { on: Boolean(body.on), to });
+      return res.json({ ok: true });
+    }
+    if (action === "anDailyPreview") {
+      const e = reportEmail(await dailyReport());
+      return res.json({ subject: e.subject, html: e.html.join("") });
+    }
+    if (action === "anDailyTest" && req.method === "POST") {
+      const r = await sendDailyReport({ force: true, to: String(body.to || "").trim() || undefined });
+      if (!r.ok) return fail(400, r.error);
+      return res.json({ ok: true });
     }
 
     if (action === "list") return res.json({ articles: await listArticles() });

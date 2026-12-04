@@ -301,6 +301,7 @@
   .an-scroll{max-height:none;overflow-x:auto}
   .an-more{margin-top:8px}
   .an-t td:first-child{max-width:360px}
+  .dm-mail{border:1px solid var(--line);border-radius:6px;padding:16px 18px;background:#fff;color:#111;font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
   .an-conn{padding:14px 16px;margin-top:10px}.an-conn summary{cursor:pointer}
   .an-conn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:18px;margin-top:12px}
   .an-c-box{display:grid;gap:10px;align-content:start}.an-c-box h3{margin:0;display:flex;gap:8px;align-items:center}
@@ -3364,6 +3365,7 @@ async function renderAnalytics(flash = "", kind = "ok") {
       </div></div>
     <p class="status ${kind}" id="st">${esc(flash)}</p>
     <div id="an-body"><div class="panel empty">Loading…</div></div>
+    <details class="panel an-conn" id="an-daily"><summary><b>Daily email</b> <span class="hint" id="an-daily-sum"></span></summary><div id="an-daily-in"></div></details>
     <details class="panel an-conn" id="an-conn"><summary><b>Connections</b> <span class="hint" id="an-conn-sum"></span></summary><div id="an-conn-in"></div></details>
   </main>`;
   app.querySelector(".an-ctl").onclick = (e) => {
@@ -3378,6 +3380,7 @@ async function renderAnalytics(flash = "", kind = "ok") {
     if (list) an.titles = Object.fromEntries((list.articles || []).map((a) => [a.slug, a.title]));
     anConnections();
     anDraw();
+    anDaily();
   } catch (err) { if (err.message !== "auth") document.getElementById("an-body").innerHTML = `<div class="panel empty status err">${esc(err.message)}</div>`; }
 }
 function anPageName(path) {
@@ -3495,6 +3498,29 @@ function anDraw() {
   };
   const now = document.getElementById("an-now");
   if (now) now.onclick = async () => { status("Copying the latest numbers from Vercel…"); try { const r = await api("anArchive", { method: "POST" }); an.data = null; renderAnalytics(r.left ? `Copied ${r.days} days. ${r.left} more follow automatically: Vercel allows only so many an hour, so the rest is copied by the daily check (or click "update now" again in an hour).` : r.days ? `Updated: ${r.days} days copied.` : "Everything is already up to date."); } catch (err) { if (err.message !== "auth") status(err.message, "err"); } };
+}
+// the morning summary email: on/off, where it goes, a preview of yesterday's, and a test
+async function anDaily() {
+  const box = document.getElementById("an-daily-in"), sum = document.getElementById("an-daily-sum");
+  let d; try { d = await api("anDaily"); } catch { return; }
+  sum.textContent = d.on ? `On · every morning at about 07:15 to ${d.to || d.alertsTo || "(no address)"}` : "Off";
+  box.innerHTML = `<div class="an-c-box" style="max-width:620px;margin-top:12px">
+    <p class="hint" style="margin:0">A short email every morning about yesterday: how many people visited (compared with the day before), new and returning visitors, countries, how they got to the site and what they read, with the time spent on each page. Plain lists, no charts.</p>
+    ${d.hasKey ? "" : `<p class="status err" style="margin:0">Email isn't set up yet: add the Resend key in the Alerts tab first.</p>`}
+    <label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="dm-on" style="width:auto;margin:0" ${d.on ? "checked" : ""}><span>Send the daily summary</span></label>
+    <label>Send to <span class="hint">empty = the same address as the alerts${d.alertsTo ? ` (${esc(d.alertsTo)})` : ""}; with Resend's free sender it must be the address you signed up with</span><input type="email" id="dm-to" value="${esc(d.to)}" placeholder="${esc(d.alertsTo || "you@example.com")}"></label>
+    <div class="an-row" style="flex-wrap:wrap"><button type="button" class="b primary" id="dm-save">${icon("save")}<span>Save</span></button>
+      <button type="button" class="b" id="dm-prev">${icon("eye")}<span>Preview yesterday's</span></button>
+      <button type="button" class="b" id="dm-test" ${d.hasKey ? "" : "disabled"}>${icon("send")}<span>Send a test now</span></button></div>
+    <div id="dm-view"></div></div>`;
+  const val = () => ({ on: box.querySelector("#dm-on").checked, to: box.querySelector("#dm-to").value.trim() });
+  box.querySelector("#dm-save").onclick = async () => { try { await api("anDailySave", { method: "POST", body: val() }); status("Saved.", "ok"); anDaily(); } catch (err) { if (err.message !== "auth") status(err.message, "err"); } };
+  box.querySelector("#dm-test").onclick = async () => { status("Sending…"); try { await api("anDailyTest", { method: "POST", body: { to: val().to } }); status(`Sent to ${val().to || d.alertsTo}. Check your inbox (and spam, the first time).`, "ok"); } catch (err) { if (err.message !== "auth") status(err.message, "err"); } };
+  box.querySelector("#dm-prev").onclick = async () => {
+    const v = box.querySelector("#dm-view"); v.innerHTML = `<p class="hint">Loading…</p>`;
+    try { const p = await api("anDailyPreview"); v.innerHTML = `<div class="dm-mail"><p class="hint" style="margin:0 0 10px">Subject: <b>${esc(p.subject)}</b></p>${p.html}</div>`; }
+    catch (err) { if (err.message !== "auth") v.innerHTML = `<p class="status err">${esc(err.message)}</p>`; }
+  };
 }
 // a line chart in SVG: visitors, page views, and Google's visitors (dashed)
 function anChart(keys, B, withG) {

@@ -41,14 +41,16 @@
       "maxDuration": 60
     },
     "api/admin.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "content/articles/**"
     },
     "api/stage.js": {
       "maxDuration": 60,
       "includeFiles": "{build.mjs,package.json,lib/**,content/**,public/**}"
     },
     "api/health.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "includeFiles": "content/articles/**"
     }
   }
 }
