@@ -2409,7 +2409,7 @@ function drawPosts() {
 
 function drawHistory() {
   const el = document.getElementById("q-hist"); if (!el) return;
-  el.innerHTML = igq.history.length ? `<span class="label">Posted</span>` + igq.history.slice(0, 20).map((h) => `<div class="q-h-row"><span class="label">${esc(new Date(h.postedAt).toLocaleString("en-GB", { timeZone: "Asia/Jerusalem", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span>
+  el.innerHTML = igq.history.length ? `<span class="label">Posted</span>` + igq.history.slice(0, 20).map((h) => `<div class="q-h-row"><span class="label">${esc(new Date(h.postedAt).toLocaleString("en-GB", { timeZone: "Asia/Jerusalem", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}${h.how ? ` · ${h.how === "now" ? "Post now" : h.how === "time" ? `its own time${h.planned ? ` (${esc(h.planned.slice(11, 16))})` : ""}` : "schedule"}` : ""}</span>
     <span class="q-h-cap">${esc((h.caption || "").split("\n")[0] || "(no caption)")}</span>${h.permalink ? `<a class="b sm" href="${esc(h.permalink)}" target="_blank" rel="noopener">${icon("instagram")}<span>View</span></a>` : ""}</div>`).join("") : "";
 }
 
