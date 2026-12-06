@@ -491,7 +491,7 @@ import { mainColor, palette } from "./colors.js";
 import { FREE as FREE_FONTS, ROLES as FONT_ROLES, googleUrl } from "./fonts.js";
 import { TARGETS as TR_LANGS, ENGINE_NAMES } from "./i18n.js";
 import { stripSettings, stripHtml, STRIP_CSS } from "./strip.js";
-import { plan, nice, toMs, local, addDays } from "./ig-schedule.js";
+import { plan, nice, toMs, local, addDays, firstAutoDay } from "./ig-schedule.js";
 
 const app = document.getElementById("app");
 const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2265,6 +2265,10 @@ function drawQueue() {
     <label class="showbox"><input type="checkbox" id="q-on" ${s.on ? "checked" : ""}> Post automatically from the queue</label>
     <div class="q-row"><label>Every <select id="q-every">${[1, 2, 3, 4, 5, 6, 7, 10, 14].map((n) => `<option value="${n}" ${+s.every === n ? "selected" : ""}>${n === 1 ? "day" : n + " days"}</option>`).join("")}</select></label>
       <label>at <input type="time" id="q-time" value="${esc(s.time)}"></label><span class="hint">Israel time</span></div>
+    <label class="showbox"><input type="checkbox" id="q-replace" ${s.nowReplaces !== false ? "checked" : ""}> A post sent with “Post now” takes that day's scheduled slot <span class="hint">the rest of the queue moves back</span></label>
+    <div class="q-row q-shift"><span class="hint">Move all scheduled posts</span>
+      <button type="button" class="b sm" data-act="q-shift" data-n="-1" title="One day earlier">${icon("chevron-up")}<span>1 day earlier</span></button>
+      <button type="button" class="b sm" data-act="q-shift" data-n="1" title="One day later">${icon("chevron-down")}<span>1 day later</span></button></div>
     <p class="hint" id="q-next" style="margin:0"></p>
     <p class="hint" style="margin:0" id="q-own-hint"></p>`;
   document.getElementById("q-logo").innerHTML = `<span class="label">Logo and frame</span>
@@ -2283,8 +2287,8 @@ function drawQueue() {
     </div></div>`;
   drawLogoPreview(); drawGallery(); drawSchedMeta(); drawPosts(); drawHistory();
   document.getElementById("q-logo-file").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) addLogo(f); };
-  const onS = () => { s.on = document.getElementById("q-on").checked; s.every = +document.getElementById("q-every").value; s.time = document.getElementById("q-time").value || "18:00"; qDirty(); drawPosts(); };
-  ["q-on", "q-every", "q-time"].forEach((id) => (document.getElementById(id).onchange = onS));
+  const onS = () => { s.on = document.getElementById("q-on").checked; s.every = +document.getElementById("q-every").value; s.time = document.getElementById("q-time").value || "18:00"; s.nowReplaces = document.getElementById("q-replace").checked; qDirty(); drawPosts(); drawSchedMeta(); };
+  ["q-on", "q-every", "q-time", "q-replace"].forEach((id) => (document.getElementById(id).onchange = onS));
   const onL = () => { L.on = document.getElementById("q-l-on").checked; L.corner = document.getElementById("q-l-corner").value; L.size = +document.getElementById("q-l-size").value; L.opacity = +document.getElementById("q-l-op").value; drawLogoPreview(); qDirty("Logo settings apply to new photos. To change photos already in the queue, press “Apply to all photos in the queue”."); };
   ["q-l-on", "q-l-corner", "q-l-size", "q-l-op"].forEach((id) => (document.getElementById(id).oninput = onL));
   const onF = () => { s.frame.on = document.getElementById("q-f-on").checked; s.frame.size = +document.getElementById("q-f-size").value; drawLogoPreview(); qDirty("Frame settings apply to new photos. To change photos already in the queue, press “Apply to all photos in the queue”."); };
@@ -2457,6 +2461,23 @@ async function qClick(act, e) {
   const card = e.target.closest(".q-post"), i = card ? +card.dataset.i : -1, it = igq?.queue[i];
   const k = e.target.closest(".q-ph") ? +e.target.closest(".q-ph").dataset.k : -1;
   if (act === "q-add-single" || act === "q-add-carousel") { qMode = act === "q-add-carousel" ? "carousel" : "single"; document.getElementById("q-file").click(); }
+  // move every scheduled post one day later / earlier (the schedule's next day, and posts with their own time)
+  if (act === "q-shift") {
+    const n = +e.target.closest("[data-n]").dataset.n, s = igq.schedule, today = local().date, nowMs = Date.now();
+    const cur = firstAutoDay(s, today), base = firstAutoDay({ ...s, notBefore: null }, today);
+    let moved = 0;
+    if (s.on && igq.queue.some((q) => !q.custom)) {
+      const want = addDays(cur, n);
+      if (want < base || want < today) { if (n < 0 && !igq.queue.some((q) => q.custom)) return status(cur === today ? "The next scheduled post is already today." : `The schedule can't move earlier: the last automatic post was on ${s.lastAuto}, and posts go out every ${s.every} day${+s.every === 1 ? "" : "s"}.`, "err"); }
+      else { s.notBefore = want === base ? null : want; moved++; }
+    }
+    for (const q of igq.queue) if (q.custom && /^\d{4}-\d{2}-\d{2}T/.test(q.at || "") && toMs(q.at) > nowMs) {
+      const next = `${addDays(q.at.slice(0, 10), n)}${q.at.slice(10)}`;
+      if (toMs(next) > nowMs) { q.at = next; moved++; }
+    }
+    if (!moved) return status("Nothing to move.", "err");
+    qDirty(n > 0 ? "All scheduled posts moved one day later." : "All scheduled posts moved one day earlier."); drawPosts(); drawSchedMeta();
+  }
   if (act === "q-top" || act === "q-bottom") {
     const [p] = igq.queue.splice(i, 1);
     if (act === "q-top") igq.queue.unshift(p); else igq.queue.push(p);

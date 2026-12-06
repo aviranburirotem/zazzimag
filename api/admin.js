@@ -328,6 +328,7 @@ export default async function handler(req, res) {
       const schedule = {
         on: s.on === true, every: Math.min(30, Math.max(1, Math.round(Number(s.every) || 1))),
         time: /^\d{1,2}:\d{2}$/.test(s.time || "") ? s.time : "18:00", lastAuto: prev.lastAuto || null,
+        notBefore: /^\d{4}-\d{2}-\d{2}$/.test(s.notBefore || "") ? s.notBefore : null, nowReplaces: s.nowReplaces !== false,
         frame: { on: s.frame?.on !== false, size: Math.min(12, Math.max(0, Math.round(Number(s.frame?.size ?? 5)))) },
         logo: { src: logoOk(s.logo?.src) ? s.logo.src : "default", on: s.logo?.on !== false, corner: ["tl", "tc", "tr", "bl", "bc", "br", "c"].includes(s.logo?.corner) ? s.logo.corner : "br",
           size: Math.min(40, Math.max(6, Number(s.logo?.size) || 16)), opacity: Math.min(100, Math.max(20, Number(s.logo?.opacity) || 90)) },
