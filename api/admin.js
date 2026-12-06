@@ -16,7 +16,8 @@ import { run as runIgQueue, KEYS as IGK, DEFAULT_SCHEDULE } from "../lib/ig-publ
 import { fetchPosts } from "./instagram.js";
 import { alert, sendEmail, AK } from "../lib/alerts.js";
 import { healthCheck } from "../lib/health.js";
-import { AN, connectVercel, archiveVercel, readVercel, checkGA, readGA } from "../lib/analytics.js";
+import { AN, connectVercel, archiveVercel, readVercel, checkGA, readGA, readGAHours } from "../lib/analytics.js";
+import { igTiming } from "../lib/ig-insights.js";
 import { DAILY, dailyReport, reportEmail, sendDailyReport } from "../lib/daily-report.js";
 import { MODE as LIVE_MODE } from "../lib/site-config.js";
 
@@ -542,6 +543,17 @@ export default async function handler(req, res) {
       const r = await sendDailyReport({ force: true, to: String(body.to || "").trim() || undefined });
       if (!r.ok) return fail(400, r.error);
       return res.json({ ok: true });
+    }
+
+    // best time to post: site visits by hour (Google) + Instagram posts' reach by time and followers' online hours
+    if (action === "anBestTime") {
+      const token = await getToken();
+      const [ga, insta] = await Promise.all([
+        readGAHours("2025-01-01", new Date().toISOString().slice(0, 10)).catch((err) => ({ error: err.message })),
+        token ? igTiming(token).catch((err) => ({ error: err.message })) : { error: "Instagram isn't connected." },
+      ]);
+      const history = (await getJSON(IGK.history, [])).map((h) => ({ id: h.id, postedAt: h.postedAt, permalink: h.permalink, how: h.how }));
+      return res.json({ ga, insta, history });
     }
 
     if (action === "list") return res.json({ articles: await listArticles() });
