@@ -11,7 +11,6 @@ heroPosition: 50% 100%
 coverAlt: Yoshitoshi Kanemaki’s sculptures at PARCO MUSEUM TOKYO, 2026 | Photo: Netta Meisles
 coverCaption: Yoshitoshi Kanemaki’s sculptures at PARCO MUSEUM TOKYO, 2026 | Photo: Netta Meisles
 author: Netta Meisles
-pinned: true
 ---
 Yoshitoshi Kanemaki creates surreal human characters with multiple faces, overlapping features and striking expressions. His sculptures explore identity, conflicting emotions and the different sides of human nature. The figures have a playful, almost otherworldly quality.
 
