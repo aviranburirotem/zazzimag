@@ -17,16 +17,14 @@ Koenji is full of surprises. The neighbourhood is home to independent vintage st
 
 We picked four shops worth seeking out. Consider this your introduction to a different side of Tokyo's vintage scene.
 
-### 01. SALERS
-
-
+### 01. SALERS TOKYO
 
 - **Instagram:** [@salerstokyo](https://www.instagram.com/salerstokyo/)
 - **Address:** 4-22-2 Koenjiminami, Suginami-ku, Tokyo
 
 
 
-A little Americana, a little Western, and a lot of character. SALERS specialises in secondhand clothing sourced directly from the US, with a selection ranging from denim and workwear to Western boots, suede shirts and classic American labels. And there's a lovely bonus: Okome, the shop's resident poodle, is often there to welcome visitors.
+A little Americana, a little Western, and a lot of character. SALERS TOKYO specialises in secondhand clothing sourced directly from the US, with a selection ranging from denim and workwear to Western boots, suede shirts and classic American labels. And there's a lovely bonus: Okome, the shop's resident poodle, is often there to welcome visitors.
 
 ### 02. 7DAYS
 
