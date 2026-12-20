@@ -556,6 +556,41 @@ export default async function handler(req, res) {
       return res.json({ ga, insta, history });
     }
 
+    // ---- Instagram carousel: the saved design of each article's carousel ----
+    // car:<slug> holds the slides, texts, positions and style; photos uploaded into the editor are kept
+    // one per key (carph:<id>) so the design itself stays small.
+    if (action === "carGet") {
+      const slug = String(req.query.slug || "");
+      if (!SLUG.test(slug)) return fail(400, "Invalid article address.");
+      return res.json({ design: await getJSON(`car:${slug}`, null) });
+    }
+    if (action === "carSave" && req.method === "POST") {
+      const slug = String(body.slug || "");
+      if (!SLUG.test(slug)) return fail(400, "Invalid article address.");
+      const d = body.design;
+      if (!d || !Array.isArray(d.slides) || !d.slides.length) return fail(400, "Nothing to save.");
+      const json = JSON.stringify(d);
+      if (json.length > 900_000) return fail(413, "The carousel is too large to save.");
+      if (/data:image\//.test(json)) return fail(400, "Photos must be uploaded first.");
+      const design = { ...d, savedAt: new Date().toISOString() };
+      await setJSON(`car:${slug}`, design);
+      return res.json({ ok: true, savedAt: design.savedAt });
+    }
+    if (action === "carPhoto" && req.method === "POST") {
+      const data = String(body.data || "");
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(data)) return fail(400, "No photo received.");
+      if (data.length > 4_000_000) return fail(413, "That photo is too large. Try a smaller one.");
+      const id = crypto.createHash("sha256").update(data).digest("hex").slice(0, 24);
+      await setJSON(`carph:${id}`, data);
+      return res.json({ id });
+    }
+    if (action === "carPhotoGet") {
+      const id = String(req.query.id || "");
+      if (!/^[a-f0-9]{24}$/.test(id)) return fail(400, "Invalid photo.");
+      const data = await getJSON(`carph:${id}`, null);
+      return data ? res.json({ data }) : fail(404, "Photo not found.");
+    }
+
     if (action === "list") return res.json({ articles: await listArticles() });
 
     if (action === "article") {

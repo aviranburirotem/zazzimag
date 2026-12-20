@@ -215,6 +215,8 @@
   .car-head{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
   .car-head{margin-top:-8px}
   .car-head>div:first-child{min-width:0;flex:1}
+  .car-save{display:flex;gap:12px;align-items:center;flex-basis:100%}
+  .car-unsaved{color:#b45309;font-weight:600}
   .car-head h1{font-size:20px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .car-acts{display:flex;gap:8px;flex-wrap:wrap;position:sticky;bottom:0;padding:12px 14px;background:var(--bg);border-top:1px solid var(--line)}
   .car-acts .b.primary{flex:1;justify-content:center}
@@ -1266,7 +1268,7 @@ async function carDraw(cv, s, i, n, ui = false) {
 }
 
 // ---- the page ----
-async function openCarousel(slug) {
+async function openCarousel(slug, fresh = false) {
   tab = "articles";
   app.innerHTML = topBar() + `<main class="wrap c"><div class="panel empty">Making the slides…</div></main>`;
   try {
@@ -1274,8 +1276,17 @@ async function openCarousel(slug) {
     const { data, body } = frontmatter(raw);
     car = carFromArticle(slug, data, body);
     car.logos = q.logos || [];
+    let flash = "";
+    if (!fresh) { // the saved design, if there is one, replaces the first set of slides
+      const saved = await api("carGet", { query: `&slug=${encodeURIComponent(slug)}` }).then((r) => r.design).catch(() => null);
+      if (saved?.slides?.length) {
+        try { await carApply(saved); flash = `Your saved design (${carWhen(saved.savedAt)}).`; }
+        catch (err) { flash = `The saved design could not be opened (${err.message}); these are new slides from the article.`; }
+      }
+    }
     await carFonts();
-    renderCarousel();
+    car.savedSnap = carSnap();
+    renderCarousel(flash);
   } catch (err) { if (err.message !== "auth") app.querySelector("main").innerHTML = `<div class="panel empty status err">${esc(err.message)}</div>`; }
 }
 
@@ -1283,7 +1294,7 @@ function renderCarousel(flash = "") {
   app.innerHTML = topBar(`<button class="b" type="button" data-act="back">${icon("newspaper")}<span>All articles</span></button>`) + `
   <main class="wrap c car-page">
     <div class="car-head"><div><span class="label">Instagram carousel</span><h1>${esc(car.title)}</h1></div>
-      <button class="b" type="button" id="car-reset" title="Throw away the changes and make the slides again from the article">${icon("rotate-ccw")}<span>Start again from the article</span></button></div>
+      <button class="b" type="button" id="car-reset" title="Make the slides again from the article. Your saved design stays until you press Save.">${icon("rotate-ccw")}<span>Start again from the article</span></button></div>
     <p class="status ok" id="st">${esc(flash)}</p>
     <div class="car-grid">
       <div class="car-strip" id="car-strip"></div>
@@ -1292,14 +1303,20 @@ function renderCarousel(flash = "") {
       <aside class="car-panel panel">
         <div class="car-tabs" role="tablist">${[["slide", "Slide"], ["style", "Style"], ["post", "Post"]].map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${car.tab === k}">${n}</button>`).join("")}</div>
         <div class="car-pane" id="car-pane"></div>
-        <div class="car-acts"><button class="b primary" type="button" id="car-queue">${icon("images")}<span>Add to scheduled posts</span></button>
-          <button class="b" type="button" id="car-dl">${icon("save")}<span>Download</span></button></div>
+        <div class="car-acts"><div class="car-save"><button class="b" type="button" id="car-save" title="Save this design (Ctrl/⌘ S). It opens like this next time.">${icon("save")}<span>Save</span></button>
+          <span class="hint" id="car-saved">${car.savedAt ? `Saved ${esc(carWhen(car.savedAt))}` : "Not saved yet"}</span></div>
+          <button class="b primary" type="button" id="car-queue">${icon("images")}<span>Add to scheduled posts</span></button>
+          <button class="b" type="button" id="car-dl">${icon("download")}<span>Download</span></button></div>
       </aside>
     </div>
     <input type="file" id="car-file" accept="image/*" hidden>
   </main>`;
   const $ = (id) => document.getElementById(id);
-  $("car-reset").onclick = () => openCarousel(car.slug);
+  $("car-reset").onclick = () => { if (carDirty() && !confirm("Throw away the changes you haven't saved and make the slides again from the article?")) return; openCarousel(car.slug, true); };
+  $("car-save").onclick = () => carSave();
+  document.querySelector('.c-top [data-act="back"]')?.addEventListener("click", (e) => {
+    if (carDirty() && !confirm("You have changes to this carousel that aren't saved. Leave without saving?")) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
   $("car-dl").onclick = carDownload;
   $("car-queue").onclick = carQueue;
   document.querySelector(".car-tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (!b) return; car.tab = b.dataset.tab; document.querySelectorAll(".car-tabs [data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b)); carPane(); };
@@ -1341,12 +1358,21 @@ function renderCarousel(flash = "") {
     carRedraw(true);
   };
   carStrip(); carPane(); carRedraw(true);
+  // "Saved …" / "Unsaved changes" next to the Save button
+  clearInterval(carSavedT);
+  carSavedT = setInterval(() => {
+    const el = document.getElementById("car-saved"); if (!el || !car) return clearInterval(carSavedT);
+    const t = carDirty() ? "Unsaved changes" : car.savedAt ? `Saved ${carWhen(car.savedAt)}` : "Not saved yet";
+    if (el.textContent !== t) { el.textContent = t; el.classList.toggle("car-unsaved", t === "Unsaved changes"); }
+  }, 1000);
   // the columns stay in view below the console's bar; the page starts scrolled to the editor
   const bar = document.querySelector(".c-top")?.offsetHeight || 0, pg = document.querySelector(".car-page");
   pg.style.setProperty("--ct", `${bar + 10}px`);
   requestAnimationFrame(() => scrollTo({ top: document.querySelector(".car-grid").getBoundingClientRect().top + scrollY - bar - 10 }));
 }
-let carBusy = 0, carThumbT = 0;
+let carBusy = 0, carThumbT = 0, carSavedT = 0;
+addEventListener("beforeunload", (e) => { if (document.getElementById("car-saved") && carDirty()) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s" && document.getElementById("car-save")) { e.preventDefault(); carSave(); } });
 async function carRedraw(all = false) {
   const n = car.slides.length, my = ++carBusy, big = document.getElementById("car-big"); if (!big) return;
   await carDraw(big, car.slides[car.sel], car.sel, n, true);
@@ -1483,6 +1509,46 @@ function carSignThumbs() {
     ctx.save(); ctx.translate(150 - (w * k) / 2, 75 - (g.h * k) / 2); ctx.scale(k, k); g.draw(ctx, 0, 0, w, g.h, false, 1, 4); ctx.restore();
   });
 }
+// ---- saving the design (per article, on the server) ----
+const CAR_KEEP = ["slides", "photos", "label", "caption"];
+const carWhen = (iso) => { try { return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
+// what gets saved: the slides etc. and the style, with uploaded photos as references
+const carSnap = () => JSON.stringify({ ...Object.fromEntries(CAR_KEEP.map((k) => [k, car[k]])), style: carSt });
+const carDirty = () => !!car && carSnap() !== car.savedSnap;
+const carRefs = new Map(); // photo data → "carph:<id>"
+async function carSave(quiet = false) {
+  const btn = document.getElementById("car-save"); if (btn) btn.disabled = true;
+  try {
+    if (!quiet) status("Saving the carousel…");
+    const swap = async (v) => {
+      if (typeof v !== "string" || !v.startsWith("data:image/")) return v;
+      if (!carRefs.has(v)) carRefs.set(v, "carph:" + (await api("carPhoto", { method: "POST", body: { data: v } })).id);
+      return carRefs.get(v);
+    };
+    const snap = carSnap(), d = JSON.parse(snap);
+    d.photos = await Promise.all(d.photos.map(swap));
+    for (const sl of d.slides) sl.img = await swap(sl.img);
+    const r = await api("carSave", { method: "POST", body: { slug: car.slug, design: d } });
+    car.savedAt = r.savedAt; car.savedSnap = snap;
+    const el = document.getElementById("car-saved"); if (el) el.textContent = `Saved ${carWhen(r.savedAt)}`;
+    if (!quiet) status("Saved. It opens like this next time.", "ok");
+    return true;
+  } catch (err) { if (err.message !== "auth") status(`Not saved: ${err.message}`, "err"); return false; }
+  finally { if (btn) btn.disabled = false; }
+}
+// put a saved design back into the editor
+async function carApply(d) {
+  const got = new Map();
+  const back = async (v) => {
+    if (typeof v !== "string" || !v.startsWith("carph:")) return v;
+    if (!got.has(v)) { const data = (await api("carPhotoGet", { query: `&id=${v.slice(6)}` })).data; got.set(v, data); carRefs.set(data, v); }
+    return got.get(v);
+  };
+  const photos = await Promise.all((d.photos || []).map(back));
+  const slides = []; for (const sl of d.slides) slides.push({ ...sl, img: await back(sl.img), el: sl.el || {} });
+  Object.assign(car, { slides, photos: photos.length ? photos : car.photos, label: d.label ?? car.label, caption: d.caption ?? car.caption, savedAt: d.savedAt, sel: 0, selEl: "" });
+  if (d.style) { carSt = { ...CAR_STYLE0, ...d.style }; carKeep(); }
+}
 async function carRender(i) {
   const c = Object.assign(document.createElement("canvas"), { width: CAR_W, height: CAR_H });
   await carDraw(c, car.slides[i], i, car.slides.length);
@@ -1513,6 +1579,7 @@ async function carQueue() {
       post.images.push(ph);
     }
     igq.queue.push(post);
+    if (carDirty()) { status("Saving the carousel design…"); await carSave(true); }
     status("Saving…");
     const r = await api("saveIgQueue", { method: "POST", body: qPayload() });
     igq.files.clear();
