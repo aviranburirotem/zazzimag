@@ -1406,7 +1406,7 @@ async function carStep(dir) {
   carPut(JSON.parse(h.cur)); await carAfterRestore();
 }
 function carPut(d) {
-  for (const k of CAR_KEEP) car[k] = d[k];
+  for (const k of CAR_KEEP) if (k !== "postId") car[k] = d[k]; // (undo never unlinks the scheduled post)
   carSt = { ...CAR_STYLE0, ...d.style }; carKeep();
   car.sel = Math.min(car.sel, car.slides.length - 1); car.selEl = "";
 }
@@ -1560,7 +1560,7 @@ function carSignThumbs() {
   });
 }
 // ---- saving the design (per article, on the server) ----
-const CAR_KEEP = ["slides", "photos", "label", "caption"];
+const CAR_KEEP = ["slides", "photos", "label", "caption", "postId"];
 const carWhen = (iso) => { try { return new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
 // what gets saved: the slides etc. and the style, with uploaded photos as references
 const carSnap = () => JSON.stringify({ ...Object.fromEntries(CAR_KEEP.map((k) => [k, car[k]])), style: carSt });
@@ -1568,8 +1568,14 @@ const carDirty = () => !!car && carSnap() !== car.savedSnap;
 const carRefs = new Map(); // photo data → "carph:<id>"
 // a short fingerprint of what the slides look like (not the caption), to know if a scheduled copy is out of date
 const carLook = () => { const t = JSON.stringify({ slides: car.slides.map(({ img, ...r }) => ({ ...r, img: carRefs.get(img) || img })), style: carSt }); let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
-// scheduled posts made from this article's carousel (older ones, from before the link was kept: same first caption line)
-const carMine = (q) => q.filter((it) => it.status !== "posting" && (it.from === car.slug || (!it.from && (it.caption || "").split("\n")[0].trim() === String(car.title).trim())));
+// the scheduled post this carousel was added as: only that one is updated by Save (the latest "Add to scheduled
+// posts"; designs saved before the link was kept: the newest post added from this article's editor)
+const carMine = (q) => {
+  const open = q.filter((it) => it.status !== "posting");
+  if (car.postId) return open.filter((it) => it.id === car.postId);
+  const own = open.filter((it) => it.from === car.slug).sort((a, b) => String(b.created).localeCompare(String(a.created)));
+  return own.slice(0, 1);
+};
 // The editor works on its own copy of the queue, so opening Scheduled posts while it uploads can't lose photos.
 // Slides go up 3 at a time, once each (the posted picture is the slide itself unless a logo or frame is on).
 async function carPool(n, fn, lim = 3) {
@@ -1620,7 +1626,7 @@ async function carSyncQueue() {
       post.images = await carImages(post, pics, post.images, files, d.schedule); post.fromSnap = look; changed = true;
     }
     if (post.caption !== car.caption) {
-      if (!post.from || post.caption === post.fromCaption) { post.caption = car.caption; changed = true; } else captionKept++;
+      if (post.from && post.caption === post.fromCaption) { post.caption = car.caption; changed = true; } else captionKept++;
     }
     if (!post.from || post.fromCaption !== car.caption) changed = true;
     post.from = car.slug; post.fromCaption = car.caption;
@@ -1666,7 +1672,7 @@ async function carApply(d) {
   };
   const photos = await Promise.all((d.photos || []).map(back));
   const slides = []; for (const sl of d.slides) slides.push({ ...sl, img: await back(sl.img), el: sl.el || {} });
-  Object.assign(car, { slides, photos: photos.length ? photos : car.photos, label: d.label ?? car.label, caption: d.caption ?? car.caption, savedAt: d.savedAt, sel: 0, selEl: "" });
+  Object.assign(car, { slides, photos: photos.length ? photos : car.photos, label: d.label ?? car.label, caption: d.caption ?? car.caption, postId: d.postId || "", savedAt: d.savedAt, sel: 0, selEl: "" });
   if (d.style) { carSt = { ...CAR_STYLE0, ...d.style }; carKeep(); }
 }
 async function carRender(i) {
@@ -1695,6 +1701,7 @@ async function carQueue() {
     post.images = await carImages(post, pics, [], files, d.schedule);
     status("Saving…");
     const r = await carCommit([post], files);
+    car.postId = post.id; await carSave(true); // this design now updates this post (and only this one)
     const msg = `Carousel added (${post.images.length} slides). It goes out at the next free time; check the caption or give it its own time below.${r.photosAdded && !r.published ? " Press Publish so the slides reach the site." : ""}`;
     if (document.getElementById("car-queue")) renderQueue(msg); else status(msg, "ok");
   } catch (err) { btn.disabled = false; if (err.message !== "auth") status(err.message, "err"); }
