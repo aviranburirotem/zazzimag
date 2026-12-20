@@ -216,6 +216,8 @@
   .car-head{margin-top:-8px}
   .car-head>div:first-child{min-width:0;flex:1}
   .car-save{display:flex;gap:12px;align-items:center;flex-basis:100%}
+  .car-undo{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%}
+  .car-undo .flip svg{transform:scaleX(-1)}
   .car-unsaved{color:#b45309;font-weight:600}
   .car-head h1{font-size:20px;margin:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .car-acts{display:flex;gap:8px;flex-wrap:wrap;position:sticky;bottom:0;padding:12px 14px;background:var(--bg);border-top:1px solid var(--line)}
@@ -1274,7 +1276,7 @@ async function openCarousel(slug, fresh = false) {
   try {
     const [{ raw }, q] = await Promise.all([api("article", { query: `&slug=${encodeURIComponent(slug)}` }), api("igQueue").catch(() => ({}))]);
     const { data, body } = frontmatter(raw);
-    car = carFromArticle(slug, data, body);
+    car = carFromArticle(slug, data, body); // (a new car: undo history starts empty)
     car.logos = q.logos || [];
     let flash = "";
     if (!fresh) { // the saved design, if there is one, replaces the first set of slides
@@ -1303,7 +1305,11 @@ function renderCarousel(flash = "") {
       <aside class="car-panel panel">
         <div class="car-tabs" role="tablist">${[["slide", "Slide"], ["style", "Style"], ["post", "Post"]].map(([k, n]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${car.tab === k}">${n}</button>`).join("")}</div>
         <div class="car-pane" id="car-pane"></div>
-        <div class="car-acts"><div class="car-save"><button class="b" type="button" id="car-save" title="Save this design (Ctrl/⌘ S). It opens like this next time.">${icon("save")}<span>Save</span></button>
+        <div class="car-acts"><div class="car-undo">
+            <button class="b sm" type="button" id="car-undo" title="Undo the last change (Ctrl/⌘ Z)" disabled>${icon("rotate-ccw")}<span>Undo</span></button>
+            <button class="b sm" type="button" id="car-redo" title="Redo (Ctrl/⌘ Shift Z)" disabled><span class="flip">${icon("rotate-ccw")}</span><span>Redo</span></button>
+            <button class="b sm" type="button" id="car-revert" title="Go back to the design as it was last saved" disabled><span>Back to last saved</span></button></div>
+          <div class="car-save"><button class="b" type="button" id="car-save" title="Save this design (Ctrl/⌘ S). It opens like this next time.">${icon("save")}<span>Save</span></button>
           <span class="hint" id="car-saved">${car.savedAt ? `Saved ${esc(carWhen(car.savedAt))}` : "Not saved yet"}</span></div>
           <button class="b primary" type="button" id="car-queue">${icon("images")}<span>Add to scheduled posts</span></button>
           <button class="b" type="button" id="car-dl">${icon("download")}<span>Download</span></button></div>
@@ -1314,6 +1320,10 @@ function renderCarousel(flash = "") {
   const $ = (id) => document.getElementById(id);
   $("car-reset").onclick = () => { if (carDirty() && !confirm("Throw away the changes you haven't saved and make the slides again from the article?")) return; openCarousel(car.slug, true); };
   $("car-save").onclick = () => carSave();
+  $("car-undo").onclick = () => carStep(-1);
+  $("car-redo").onclick = () => carStep(1);
+  $("car-revert").onclick = () => { if (car.savedSnap) carRestore(car.savedSnap); };
+  car.hist ||= { undo: [], redo: [], cur: carSnap() };
   document.querySelector('.c-top [data-act="back"]')?.addEventListener("click", (e) => {
     if (carDirty() && !confirm("You have changes to this carousel that aren't saved. Leave without saving?")) { e.stopImmediatePropagation(); e.preventDefault(); }
   }, true);
@@ -1325,6 +1335,7 @@ function renderCarousel(flash = "") {
     const data = await resize(f, 2000); car.photos.push(data); Object.assign(car.slides[car.sel], { img: data, fx: 0.5, fy: 0.5, zoom: 1 }); carPane(); carRedraw(true);
   };
   const big = $("car-big");
+  big.addEventListener("pointerdown", () => { car.dragging = true; });
   big.onpointerdown = async (e) => {
     const s = car.slides[car.sel], r = big.getBoundingClientRect(), k = CAR_W / r.width;
     const px = (e.clientX - r.left) * k, py = (e.clientY - r.top) * k;
@@ -1362,17 +1373,56 @@ function renderCarousel(flash = "") {
   clearInterval(carSavedT);
   carSavedT = setInterval(() => {
     const el = document.getElementById("car-saved"); if (!el || !car) return clearInterval(carSavedT);
+    carCheckpoint();
     const t = carDirty() ? "Unsaved changes" : car.savedAt ? `Saved ${carWhen(car.savedAt)}` : "Not saved yet";
     if (el.textContent !== t) { el.textContent = t; el.classList.toggle("car-unsaved", t === "Unsaved changes"); }
-  }, 1000);
+  }, 500);
   // the columns stay in view below the console's bar; the page starts scrolled to the editor
   const bar = document.querySelector(".c-top")?.offsetHeight || 0, pg = document.querySelector(".car-page");
   pg.style.setProperty("--ct", `${bar + 10}px`);
   requestAnimationFrame(() => scrollTo({ top: document.querySelector(".car-grid").getBoundingClientRect().top + scrollY - bar - 10 }));
 }
 let carBusy = 0, carThumbT = 0, carSavedT = 0;
+// ---- undo / redo: every change is a step (a drag counts once; typing counts once per pause) ----
+const CAR_STEPS = 40;
+function carCheckpoint() {
+  const h = car?.hist; if (!h || car.dragging) return;
+  const now = carSnap();
+  if (now !== h.cur) { h.undo.push(h.cur); if (h.undo.length > CAR_STEPS) h.undo.shift(); h.redo = []; h.cur = now; }
+  const set = (id, on) => { const b = document.getElementById(id); if (b && b.disabled === on) b.disabled = !on; };
+  set("car-undo", h.undo.length > 0); set("car-redo", h.redo.length > 0); set("car-revert", !!car.savedAt && now !== car.savedSnap);
+}
+async function carRestore(snap) {
+  carCheckpoint(); // keep what's there now as a step, so going back can itself be undone
+  const d = JSON.parse(snap), h = car.hist;
+  if (snap !== h.cur) { h.undo.push(h.cur); h.redo = []; }
+  carPut(d); h.cur = snap; await carAfterRestore();
+}
+async function carStep(dir) {
+  carCheckpoint();
+  const h = car.hist, from = dir < 0 ? h.undo : h.redo, to = dir < 0 ? h.redo : h.undo;
+  if (!from.length) return;
+  to.push(h.cur); h.cur = from.pop();
+  carPut(JSON.parse(h.cur)); await carAfterRestore();
+}
+function carPut(d) {
+  for (const k of CAR_KEEP) car[k] = d[k];
+  carSt = { ...CAR_STYLE0, ...d.style }; carKeep();
+  car.sel = Math.min(car.sel, car.slides.length - 1); car.selEl = "";
+}
+async function carAfterRestore() {
+  await carFonts(); carStrip(); carPane(); carRedraw(true); carCheckpoint();
+}
+addEventListener("pointerup", () => { if (car) car.dragging = false; });
+addEventListener("pointercancel", () => { if (car) car.dragging = false; });
 addEventListener("beforeunload", (e) => { if (document.getElementById("car-saved") && carDirty()) { e.preventDefault(); e.returnValue = ""; } });
-addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s" && document.getElementById("car-save")) { e.preventDefault(); carSave(); } });
+addEventListener("keydown", (e) => {
+  if (!(e.metaKey || e.ctrlKey) || !document.getElementById("car-save")) return;
+  const k = e.key.toLowerCase();
+  if (k === "s") { e.preventDefault(); carSave(); }
+  // Ctrl/⌘ Z in a text box undoes the typing there; elsewhere it undoes the last change to the slides
+  if ((k === "z" || k === "y") && !e.target.closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); carStep(k === "y" || e.shiftKey ? 1 : -1); }
+});
 async function carRedraw(all = false) {
   const n = car.slides.length, my = ++carBusy, big = document.getElementById("car-big"); if (!big) return;
   await carDraw(big, car.slides[car.sel], car.sel, n, true);
