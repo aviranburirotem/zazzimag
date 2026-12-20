@@ -344,6 +344,14 @@ export default async function handler(req, res) {
       const ref = await gh(repo(`/git/ref/heads/${BRANCH}`));
       const parent = await gh(repo(`/git/commits/${ref.object.sha}`));
       const tree = await gh(repo(`/git/trees/${parent.tree.sha}?recursive=1`));
+      // a post must never point at a photo that isn't there (an upload that never arrived): refuse, so nothing is half-saved
+      if (!tree.truncated) {
+        const have = new Set((tree.tree || []).filter((t) => t.path.startsWith("public/ig-queue/")).map((t) => t.path.slice("public/ig-queue/".length)));
+        for (const a of adds) have.add(a.path.slice("public/ig-queue/".length));
+        const before = new Set([...old.values()].flatMap((it) => (it.images || []).flatMap((p) => [p.file, p.orig, p.first].filter(Boolean))));
+        const missing = [...keep].filter((f) => !have.has(f) && !before.has(f));
+        if (missing.length) return fail(400, `${missing.length} photo${missing.length === 1 ? "" : "s"} didn't upload, so nothing was saved. Please try again.`);
+      }
       const removes = (tree.tree || []).filter((t) => t.type === "blob" && (
         t.path.startsWith("public/ig-queue/") && !keep.has(t.path.slice("public/ig-queue/".length)))).map((t) => ({ path: t.path, remove: true }));
       if (adds.length || removes.length) await commit([...adds, ...removes], `Instagram queue: ${adds.length} file${adds.length === 1 ? "" : "s"} added`);

@@ -1520,24 +1520,54 @@ const carRefs = new Map(); // photo data → "carph:<id>"
 const carLook = () => { const t = JSON.stringify({ slides: car.slides.map(({ img, ...r }) => ({ ...r, img: carRefs.get(img) || img })), style: carSt }); let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 // scheduled posts made from this article's carousel (older ones, from before the link was kept: same first caption line)
 const carMine = (q) => q.filter((it) => it.status !== "posting" && (it.from === car.slug || (!it.from && (it.caption || "").split("\n")[0].trim() === String(car.title).trim())));
+// The editor works on its own copy of the queue, so opening Scheduled posts while it uploads can't lose photos.
+// Slides go up 3 at a time, once each (the posted picture is the slide itself unless a logo or frame is on).
+async function carPool(n, fn, lim = 3) {
+  const out = new Array(n); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(lim, n) }, async () => { while (next < n) { const i = next++; out[i] = await fn(i); } }));
+  return out;
+}
+async function carUpload(data, name, files) {
+  const { sha } = await api("upload", { method: "POST", body: { data } });
+  igData.set(name, data); files.set(name, sha); return name;
+}
+async function carImages(post, pics, old, files, sch) {
+  let done = 0;
+  status(`Uploading the slides… 0 of ${pics.length}`);
+  return carPool(pics.length, async (i) => {
+    const o = old[i] || {}, logo = o.logo === true, frame = o.frame === true;
+    const orig = await carUpload(pics[i], `${post.id}-${rid(6)}-o.jpg`, files);
+    const file = logo || frame ? await carUpload(await igRender(pics[i], logo, post.corner, post.logoSrc, frame, sch), `${post.id}-${rid(6)}.jpg`, files) : orig;
+    status(`Uploading the slides… ${++done} of ${pics.length}`);
+    return { orig, file, logo, frame, tags: o.tags || [] };
+  });
+}
+// save: put our posts into the latest queue (anything changed meanwhile in Scheduled posts stays)
+async function carCommit(posts, files) {
+  const d = await api("igQueue"), ids = new Set(posts.map((x) => x.id));
+  const queue = d.queue.map((it) => posts.find((x) => x.id === it.id) || it);
+  for (const x of posts) if (!d.queue.some((it) => it.id === x.id)) queue.push(x);
+  const keep = new Set(queue.flatMap((it) => it.images.flatMap((p) => [p.file, p.orig, p.first].filter(Boolean))));
+  const r = await api("saveIgQueue", { method: "POST", body: { queue, schedule: d.schedule, files: [...files].filter(([f]) => keep.has(f)).map(([file, sha]) => ({ file, sha })) } });
+  // Scheduled posts open in the meantime: show the new version there too (its own unsaved edits stay)
+  if (tab === "queue" && igq && document.getElementById("q-list")) {
+    for (const x of r.queue.filter((it) => ids.has(it.id))) { const i = igq.queue.findIndex((it) => it.id === x.id); if (i >= 0) igq.queue[i] = x; else igq.queue.push(x); }
+    drawQueue();
+  }
+  return r;
+}
 // Save also updates those scheduled posts: new slide pictures if the slides changed, and the caption
 // if it was never changed in Scheduled posts. Tags, logo and frame per slide are kept.
 async function carSyncQueue() {
   const d = await api("igQueue"), mine = carMine(d.queue || []);
   if (!mine.length) return { n: 0 };
-  igq = { queue: d.queue, schedule: d.schedule, history: d.history, logos: d.logos || [], files: new Map(), dirty: false };
-  const look = carLook(), pics = [];
-  let n = 0, captionKept = 0;
+  const look = carLook(), files = new Map();
+  let pics = null, n = 0, captionKept = 0;
   for (const post of mine) {
     let changed = false;
     if (post.fromSnap !== look) {
-      if (!pics.length) for (let i = 0; i < car.slides.length; i++) { status(`Updating the scheduled post: slide ${i + 1} of ${car.slides.length}…`); pics.push(await carRender(i)); }
-      const old = post.images, imgs = [];
-      for (let i = 0; i < pics.length; i++) {
-        const ph = { orig: await igUpload(pics[i], `${post.id}-${rid(6)}-o.jpg`), file: "", logo: old[i]?.logo ?? false, frame: old[i]?.frame ?? false, tags: old[i]?.tags || [] };
-        await igRefresh(post, ph); imgs.push(ph);
-      }
-      post.images = imgs; post.fromSnap = look; changed = true;
+      if (!pics) { status("Making the slides…"); pics = []; for (let i = 0; i < car.slides.length; i++) pics.push(await carRender(i)); }
+      post.images = await carImages(post, pics, post.images, files, d.schedule); post.fromSnap = look; changed = true;
     }
     if (post.caption !== car.caption) {
       if (!post.from || post.caption === post.fromCaption) { post.caption = car.caption; changed = true; } else captionKept++;
@@ -1546,8 +1576,7 @@ async function carSyncQueue() {
     post.from = car.slug; post.fromCaption = car.caption;
     if (changed) n++;
   }
-  if (n) { status("Saving the scheduled post…"); await api("saveIgQueue", { method: "POST", body: qPayload() }); }
-  igq.files.clear();
+  if (n) { status("Saving the scheduled post…"); await carCommit(mine, files); }
   return { n, found: mine.length, captionKept };
 }
 async function carSave(quiet = false) {
@@ -1608,24 +1637,16 @@ async function carQueue() {
   if (car.slides.length < 2) return status("A carousel needs at least 2 slides.", "err");
   const btn = document.getElementById("car-queue"); btn.disabled = true;
   try {
-    status("Opening the queue…");
-    const d = await api("igQueue");
-    igq = { queue: d.queue, schedule: d.schedule, history: d.history, logos: d.logos || [], files: new Map(), dirty: false };
-    const post = { id: rid(12), images: [], caption: car.caption, custom: false, at: "", corner: "", status: "queued", created: new Date().toISOString(), from: car.slug, fromCaption: car.caption, fromSnap: "" };
-    for (let i = 0; i < car.slides.length; i++) {
-      status(`Preparing slide ${i + 1} of ${car.slides.length}…`);
-      const orig = await igUpload(await carRender(i), `${post.id}-${rid(6)}-o.jpg`);
-      const ph = { orig, file: "", logo: false, frame: false };
-      await igRefresh(post, ph);
-      post.images.push(ph);
-    }
-    igq.queue.push(post);
     if (carDirty()) { status("Saving the carousel design…"); await carSave(true); }
-    post.fromSnap = carLook();
+    const d = await api("igQueue"), files = new Map();
+    const post = { id: rid(12), images: [], caption: car.caption, custom: false, at: "", corner: "", status: "queued", created: new Date().toISOString(), from: car.slug, fromCaption: car.caption, fromSnap: carLook() };
+    status("Making the slides…");
+    const pics = []; for (let i = 0; i < car.slides.length; i++) pics.push(await carRender(i));
+    post.images = await carImages(post, pics, [], files, d.schedule);
     status("Saving…");
-    const r = await api("saveIgQueue", { method: "POST", body: qPayload() });
-    igq.files.clear();
-    renderQueue(`Carousel added (${post.images.length} slides). It goes out at the next free time; check the caption or give it its own time below.${r.photosAdded && !r.published ? " Press Publish so the slides reach the site." : ""}`);
+    const r = await carCommit([post], files);
+    const msg = `Carousel added (${post.images.length} slides). It goes out at the next free time; check the caption or give it its own time below.${r.photosAdded && !r.published ? " Press Publish so the slides reach the site." : ""}`;
+    if (document.getElementById("car-queue")) renderQueue(msg); else status(msg, "ok");
   } catch (err) { btn.disabled = false; if (err.message !== "auth") status(err.message, "err"); }
 }
 
@@ -2225,9 +2246,9 @@ async function igFit(src) {
 // the photo as it will be posted: the original, with the logo stamped on (or not)
 // With a frame (the default): the whole photo on white, never cropped. The white border is made wider
 // on two sides only when needed to reach a shape Instagram accepts.
-async function igRender(origSrc, withLogo, corner, logoId, framed = false) {
+async function igRender(origSrc, withLogo, corner, logoId, framed = false, sch = igq.schedule) {
   let img = await loadImg(origSrc);
-  const L = igq.schedule.logo, F = igq.schedule.frame;
+  const L = sch.logo, F = sch.frame;
   let c, area; // area = where the photo itself sits; the logo always goes on the photo, never on the frame
   if (framed) {
     const pad = Math.round(Math.min(img.naturalWidth, img.naturalHeight) * (F.size / 100));
