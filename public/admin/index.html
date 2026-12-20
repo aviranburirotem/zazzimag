@@ -1516,6 +1516,40 @@ const carWhen = (iso) => { try { return new Date(iso).toLocaleString("en-GB", { 
 const carSnap = () => JSON.stringify({ ...Object.fromEntries(CAR_KEEP.map((k) => [k, car[k]])), style: carSt });
 const carDirty = () => !!car && carSnap() !== car.savedSnap;
 const carRefs = new Map(); // photo data → "carph:<id>"
+// a short fingerprint of what the slides look like (not the caption), to know if a scheduled copy is out of date
+const carLook = () => { const t = JSON.stringify({ slides: car.slides.map(({ img, ...r }) => ({ ...r, img: carRefs.get(img) || img })), style: carSt }); let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+// scheduled posts made from this article's carousel (older ones, from before the link was kept: same first caption line)
+const carMine = (q) => q.filter((it) => it.status !== "posting" && (it.from === car.slug || (!it.from && (it.caption || "").split("\n")[0].trim() === String(car.title).trim())));
+// Save also updates those scheduled posts: new slide pictures if the slides changed, and the caption
+// if it was never changed in Scheduled posts. Tags, logo and frame per slide are kept.
+async function carSyncQueue() {
+  const d = await api("igQueue"), mine = carMine(d.queue || []);
+  if (!mine.length) return { n: 0 };
+  igq = { queue: d.queue, schedule: d.schedule, history: d.history, logos: d.logos || [], files: new Map(), dirty: false };
+  const look = carLook(), pics = [];
+  let n = 0, captionKept = 0;
+  for (const post of mine) {
+    let changed = false;
+    if (post.fromSnap !== look) {
+      if (!pics.length) for (let i = 0; i < car.slides.length; i++) { status(`Updating the scheduled post: slide ${i + 1} of ${car.slides.length}…`); pics.push(await carRender(i)); }
+      const old = post.images, imgs = [];
+      for (let i = 0; i < pics.length; i++) {
+        const ph = { orig: await igUpload(pics[i], `${post.id}-${rid(6)}-o.jpg`), file: "", logo: old[i]?.logo ?? false, frame: old[i]?.frame ?? false, tags: old[i]?.tags || [] };
+        await igRefresh(post, ph); imgs.push(ph);
+      }
+      post.images = imgs; post.fromSnap = look; changed = true;
+    }
+    if (post.caption !== car.caption) {
+      if (!post.from || post.caption === post.fromCaption) { post.caption = car.caption; changed = true; } else captionKept++;
+    }
+    if (!post.from || post.fromCaption !== car.caption) changed = true;
+    post.from = car.slug; post.fromCaption = car.caption;
+    if (changed) n++;
+  }
+  if (n) { status("Saving the scheduled post…"); await api("saveIgQueue", { method: "POST", body: qPayload() }); }
+  igq.files.clear();
+  return { n, found: mine.length, captionKept };
+}
 async function carSave(quiet = false) {
   const btn = document.getElementById("car-save"); if (btn) btn.disabled = true;
   try {
@@ -1531,7 +1565,14 @@ async function carSave(quiet = false) {
     const r = await api("carSave", { method: "POST", body: { slug: car.slug, design: d } });
     car.savedAt = r.savedAt; car.savedSnap = snap;
     const el = document.getElementById("car-saved"); if (el) el.textContent = `Saved ${carWhen(r.savedAt)}`;
-    if (!quiet) status("Saved. It opens like this next time.", "ok");
+    if (quiet) return true;
+    let msg = "Saved. It opens like this next time.";
+    try {
+      const q = await carSyncQueue();
+      if (q.found) msg = `Saved, and the scheduled post was updated${q.found > 1 ? ` (${q.found} posts)` : ""}.` +
+        (q.captionKept ? " Its caption was changed in Scheduled posts, so that caption was kept." : "");
+    } catch (err) { if (err.message === "auth") return false; return status(`Saved here, but the scheduled post wasn't updated: ${err.message}`, "err"), true; }
+    status(msg, "ok");
     return true;
   } catch (err) { if (err.message !== "auth") status(`Not saved: ${err.message}`, "err"); return false; }
   finally { if (btn) btn.disabled = false; }
@@ -1570,7 +1611,7 @@ async function carQueue() {
     status("Opening the queue…");
     const d = await api("igQueue");
     igq = { queue: d.queue, schedule: d.schedule, history: d.history, logos: d.logos || [], files: new Map(), dirty: false };
-    const post = { id: rid(12), images: [], caption: car.caption, custom: false, at: "", corner: "", status: "queued", created: new Date().toISOString(), from: car.slug };
+    const post = { id: rid(12), images: [], caption: car.caption, custom: false, at: "", corner: "", status: "queued", created: new Date().toISOString(), from: car.slug, fromCaption: car.caption, fromSnap: "" };
     for (let i = 0; i < car.slides.length; i++) {
       status(`Preparing slide ${i + 1} of ${car.slides.length}…`);
       const orig = await igUpload(await carRender(i), `${post.id}-${rid(6)}-o.jpg`);
@@ -1580,6 +1621,7 @@ async function carQueue() {
     }
     igq.queue.push(post);
     if (carDirty()) { status("Saving the carousel design…"); await carSave(true); }
+    post.fromSnap = carLook();
     status("Saving…");
     const r = await api("saveIgQueue", { method: "POST", body: qPayload() });
     igq.files.clear();

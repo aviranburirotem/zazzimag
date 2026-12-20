@@ -323,7 +323,9 @@ export default async function handler(req, res) {
         const was = old.get(id);
         let status = it.status === "queued" ? "queued" : (was?.status || "queued"); // "Try again" sends queued
         if (was?.status === "posting") status = "posting";
-        queue.push({ id, images, caption, custom, at: custom ? it.at : "", corner: ["tl", "tc", "tr", "bl", "bc", "br", "c"].includes(it.corner) ? it.corner : "", logoSrc: logoOk(it.logoSrc) ? it.logoSrc : "", collabs: [...new Set((Array.isArray(it.collabs) ? it.collabs : []).filter((c) => USER.test(c)).map((c) => c.toLowerCase()))].slice(0, 3), status, error: status === "error" ? was?.error || "" : "", created: it.created || new Date().toISOString() });
+        queue.push({ id, images, caption, custom, at: custom ? it.at : "", corner: ["tl", "tc", "tr", "bl", "bc", "br", "c"].includes(it.corner) ? it.corner : "", logoSrc: logoOk(it.logoSrc) ? it.logoSrc : "", collabs: [...new Set((Array.isArray(it.collabs) ? it.collabs : []).filter((c) => USER.test(c)).map((c) => c.toLowerCase()))].slice(0, 3), status, error: status === "error" ? was?.error || "" : "", created: it.created || new Date().toISOString(),
+          // made in the carousel editor: which article, and what the editor last put in (so its Save can update the post)
+          ...(SLUG.test(it.from || "") ? { from: it.from, fromCaption: String(it.fromCaption || "").slice(0, 2200), fromSnap: /^[a-z0-9]{1,16}$/.test(it.fromSnap || "") ? it.fromSnap : "" } : {}) });
       }
       const s = body.schedule || {}, prev = await getJSON(IGK.schedule, {});
       const schedule = {
