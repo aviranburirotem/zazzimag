@@ -10,7 +10,6 @@ heroPosition: 100% 30%
 coverAlt: article82033 5
 coverCaption: “Wave UFO” installation by Mariko Mori, featured in the All That Shines exhibition at the Mori Art Museum | Photo by Zorka Avraham
 author: Netta Meisles
-pinned: true
 ---
 Some artists create artworks. Others build entire universes around them. Mariko Mori certainly belongs to the latter. The Japanese artist brings together fashion, technology, history and spirituality, creating a visual world that seems to come from the distant future while exploring timeless questions about humanity and our place in the universe.
 
