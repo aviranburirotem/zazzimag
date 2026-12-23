@@ -2042,7 +2042,10 @@ async function renderInsta(flash = "") {
   const showConn = (s) => {
     const el = document.getElementById("ig-conn-st"); if (!el) return;
     el.className = s.connected ? "status ok" : "status err";
-    el.textContent = !s.connected ? "Not connected. Add a token below." : `Connected as @${s.username} · ${s.canPublish ? "posting from the console is allowed" : "posting not allowed yet (the token needs the content publish permission)"}`;
+    const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    el.textContent = !s.connected ? `Not connected${/expired/i.test(s.error || "") ? " (the token has expired)" : ""}. Add a new token below.`
+      : `Connected as @${s.username} · ${s.canPublish ? "posting from the console is allowed" : "posting not allowed yet (the token needs the content publish permission)"}` +
+        (s.expiresAt ? ` · renewed automatically, valid until ${day(s.expiresAt)}` : "");
   };
   api("igStatus").then(showConn).catch(() => {});
   document.getElementById("ig-token-f").onsubmit = async (e) => {

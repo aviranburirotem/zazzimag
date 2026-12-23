@@ -11,7 +11,7 @@ import { frontmatter } from "../lib/markdown.js";
 import { SCHEMA, TRANSLATABLE, texts as siteTexts } from "../lib/site-schema.js";
 import { FREE as FREE_FONTS, ROLES as FONT_ROLES } from "../lib/fonts.js";
 import { TARGETS, translateArticle, translateStrings, deeplUsage, googleCheck, sourceOf } from "../lib/i18n.js";
-import { getToken, saveToken, getHiddenPosts, setHiddenPosts, hasStore, getJSON, setJSON } from "../lib/token.js";
+import { getToken, saveToken, getHiddenPosts, setHiddenPosts, hasStore, getJSON, setJSON, tokenInfo } from "../lib/token.js";
 import { run as runIgQueue, KEYS as IGK, DEFAULT_SCHEDULE } from "../lib/ig-publish.js";
 import { fetchPosts } from "./instagram.js";
 import { alert, sendEmail, AK } from "../lib/alerts.js";
@@ -283,7 +283,7 @@ export default async function handler(req, res) {
 
     // Instagram: list recent posts and choose which ones the site hides (stored in Redis, no redeploy needed)
     // ---- Instagram connection: which account the token belongs to, and whether it may publish posts ----
-    if (action === "igStatus") return res.json(await igStatus(await getToken()));
+    if (action === "igStatus") return res.json({ ...(await igStatus(await getToken())), ...((await tokenInfo()) || {}) });
     if (action === "saveIgToken" && req.method === "POST") {
       const token = String(body.token || "").trim();
       if (!/^[A-Za-z0-9_.|-]{40,1000}$/.test(token)) return fail(400, "That doesn't look like an Instagram token. Copy the whole token from the Meta dashboard.");
@@ -396,7 +396,13 @@ export default async function handler(req, res) {
     if (action === "igPosts") {
       const token = await getToken();
       if (!token) return fail(503, "Instagram isn't connected (IG_ACCESS_TOKEN is missing in Vercel).");
-      const [posts, hidden, covers] = await Promise.all([fetchPosts(token, 50), getHiddenPosts(), getJSON("ig_covers", {})]);
+      let posts;
+      try { posts = await fetchPosts(token, 50); }
+      catch (err) {
+        const s = await igStatus(token);
+        return fail(503, s.connected ? `Instagram didn't send the posts: ${err.message}` : `Instagram isn't connected${s.error ? ` (${s.error})` : ""}. Add a new token below.`);
+      }
+      const [hidden, covers] = await Promise.all([getHiddenPosts(), getJSON("ig_covers", {})]);
       return res.json({ posts, hidden, covers: covers || {} });
     }
     // a post's picture on the site, replaced by your own (e.g. a reel whose new cover Instagram doesn't pass on)
