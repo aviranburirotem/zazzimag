@@ -6,7 +6,7 @@ category: [Trends, History]
 cover: /images/articles/japanese-avant-garde-fashion-the-crow-tribe-karasu-zoku/cover-shibuya-2-61.jpg
 color: ff0000
 colorManual: true
-coverPosition: 50% 83%
+coverPosition: 50% 86%
 heroPosition: 50% 73%
 heroShape: vertical
 coverAlt: An all-black Comme des Garçons total look. Ready-to-wear styling meets subtle avant-garde details.
