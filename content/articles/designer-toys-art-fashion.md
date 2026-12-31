@@ -36,14 +36,22 @@ One of the early and notable projects to bring these worlds together dates back 
 
 South Korea has also developed a fascinating independent Art Toy scene, shaped by artists working across illustration, design and streetwear. Among its prominent names is **Hands In Factory**, a Seoul-based collective founded in 2008 by three artists: **UpTeMPO, RocKOON** and **Ha Jong-hun**. The trio creates original characters with distinct identities and stories, including Running Horns and Hazard. Running Horns, designed by UpTeMPO, has featured in collaborations with **Nike** and **New Era**, bringing its distinctive visual language into streetwear and sneaker culture. 
 
-![FFALO, the New Era mascot designed by South Korean artist UpTeMPO | Photo by Netta Meisles](/images/articles/designer-toys-art-fashion/artoys-11-3.jpg "FFALO, the New Era mascot designed by South Korean artist UpTeMPO | Photo by Netta Meisles")
+
+
+![FFALO, the New Era mascot designed by South Korean artist UpTeMPO | Photo by Netta Meisles](/images/articles/designer-toys-art-fashion/artoys-200.jpg "FFALO, the New Era mascot designed by South Korean artist UpTeMPO | Photo by Netta Meisles")
+
+
 
 UpTeMPO also designed FFALO, New Era’s mascot. Beyond collectible figures, the collective works across graphic design, illustration and the creation of miniature worlds.
 
 Another South Korean artist exploring the world of Art Toys is **Buwon Seo**. His signature character, a colourful rabbit inspired by the artist himself, appears throughout his paintings and collectible figures. In 2022, Seo collaborated with **MCM** on an art toy, bringing his playful character design into the world of luxury fashion.
 
 
-![Art toy figure by South Korean artist Buwon Seo, created in collaboration with luxury fashion house MCM | Photo by Netta Meisles](/images/articles/designer-toys-art-fashion/artoys-22.jpg "Art toy figure by South Korean artist Buwon Seo, created in collaboration with luxury fashion house MCM | Photo by Netta Meisles")
+
+
+![Art toy figure by South Korean artist Buwon Seo, created in collaboration with luxury fashion house MCM | Photo by Netta Meisles](/images/articles/designer-toys-art-fashion/artoys-209.jpg "Art toy figure by South Korean artist Buwon Seo, created in collaboration with luxury fashion house MCM | Photo by Netta Meisles")
+
+
 
 
 The relationship between art and fashion works in the opposite direction, too, with artists bringing their imaginary worlds directly into clothing and accessories. **Gary Baseman** created a cast of fantastical creatures known as Wild Beasts for his collaboration with **Coach**, which began with the Spring 2015 collection and continued through subsequent projects. Japanese artist **Yoshitomo Nara** first collaborated with **Stella McCartney** in 2021, with the partnership returning for further collections. Meanwhile, **Yayoi Kusama** and **Takashi Murakami** have helped make the relationship between contemporary art and luxury fashion iconic through their multiple collaborations with **Louis Vuitton**.
