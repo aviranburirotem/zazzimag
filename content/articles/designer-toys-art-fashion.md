@@ -10,7 +10,7 @@ heroPosition: 50% 15%
 coverAlt: Huck Gee’s Skullhead designer toy, dressed in a Duckie Brown look, from the Kidrobot and Barneys New York collaboration | Photo by Netta Meisles
 coverCaption: Huck Gee’s Skullhead designer toy, dressed in a Duckie Brown look, from the Kidrobot and Barneys New York collaboration | Photo by Netta Meisles
 author: Netta Meisles
-draft: true
+pinned: true
 ---
 There’s a good chance this world is still unfamiliar, but once you step into it, it’s hard not to be captivated. Picture collectible figures designed by independent artists, dressed in recognisable labels and designer collections; characters full of personality and style, born from collaborations between artists, fashion houses and designers. After all, fashion isn’t limited to what we wear. It can also take shape through art objects, where clothing, accessories and aesthetics become an integral part of creative expression. In the world of Art Toys, even a small collectible can make a serious fashion statement.
 
