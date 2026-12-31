@@ -50,7 +50,10 @@ Another South Korean artist exploring the world of Art Toys is **Buwon Seo**. Hi
 
 
 
-![Art toy figure by South Korean artist Buwon Seo, created in collaboration with luxury fashion house MCM | Photo by Netta Meisles](/images/articles/designer-toys-art-fashion/artoys-209.jpg "Art toy figure by South Korean artist Buwon Seo, created in collaboration with luxury fashion house MCM | Photo by Netta Meisles")
+
+
+![Art toy figure by South Korean artist Buwon Seo, created in collaboration with luxury fashion house MCM | Photo by Netta Meisles](/images/articles/designer-toys-art-fashion/artoys-2001.jpg "Art toy figure by South Korean artist Buwon Seo, created in collaboration with luxury fashion house MCM | Photo by Netta Meisles")
+
 
 
 
